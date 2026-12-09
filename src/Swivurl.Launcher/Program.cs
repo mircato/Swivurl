@@ -74,6 +74,7 @@ internal static partial class Program
             SuggestedPrivate = plan.OpenPrivate,
         };
 
+        Foreground.AllowAnyProcess();
         if (PipeChannel.TrySend(request))
             return 0;
 

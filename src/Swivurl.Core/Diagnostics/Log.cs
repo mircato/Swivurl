@@ -30,7 +30,11 @@ public static class Log
                 .Append(" [").Append(Component).Append(':').Append(Environment.ProcessId).Append("] ")
                 .Append(message);
             if (ex is not null)
+            {
                 line.Append(" | ").Append(ex.GetType().Name).Append(": ").Append(ex.Message);
+                for (var inner = ex.InnerException; inner is not null; inner = inner.InnerException)
+                    line.Append(" → ").Append(inner.GetType().Name).Append(": ").Append(inner.Message);
+            }
             line.Append(Environment.NewLine);
 
             lock (Gate)

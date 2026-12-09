@@ -8,6 +8,7 @@
     <InvariantGlobalization>true</InvariantGlobalization>
     <UseSystemResourceKeys>true</UseSystemResourceKeys>
     <OptimizationPreference>Speed</OptimizationPreference>
+    <ApplicationIcon>Swivurl.ico</ApplicationIcon>
   </PropertyGroup>
   <ItemGroup>
     <ProjectReference Include="..\Swivurl.Core\Swivurl.Core.csproj" />

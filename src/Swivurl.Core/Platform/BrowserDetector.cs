@@ -44,7 +44,7 @@ public static class BrowserDetector
                     continue;
 
                 string? exe = ExecutableFromCommand(cmd);
-                if (exe is null || !File.Exists(exe) || !seen.Add(exe))
+                if (exe is null || !File.Exists(exe) || IsIgnored(exe) || !seen.Add(exe))
                     continue;
 
                 string name = key?.GetValue(null) as string is { Length: > 0 } n ? n : keyName;
@@ -56,6 +56,11 @@ public static class BrowserDetector
             Log.Warn($"Could not scan {hive}/{view}: {ex.Message}");
         }
     }
+
+    // Internet Explorer is still registered on Windows 10/11 but only redirects to Edge.
+    private static bool IsIgnored(string exe) =>
+        Path.GetFileName(exe).Equals("iexplore.exe", StringComparison.OrdinalIgnoreCase) ||
+        Path.GetFileName(exe).Equals("Swivurl.exe", StringComparison.OrdinalIgnoreCase);
 
     internal static string? ExecutableFromCommand(string command)
     {

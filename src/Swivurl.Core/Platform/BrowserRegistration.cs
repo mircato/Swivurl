@@ -79,3 +79,18 @@ public static class BrowserRegistration
     private static void NotifyShell() =>
         NativeMethods.SHChangeNotify(NativeMethods.SHCNE_ASSOCCHANGED, NativeMethods.SHCNF_IDLIST, 0, 0);
 }
+
+public static class DefaultBrowserCheck
+{
+    /// <summary>True when the user picked Swivurl for https links in Settings › Default apps.</summary>
+    public static bool IsSwivurlDefault()
+    {
+        foreach (var leaf in new[] { "UserChoiceLatest", "UserChoice" })
+        {
+            using var key = Registry.CurrentUser.OpenSubKey($@"Software\Microsoft\Windows\Shell\Associations\UrlAssociations\https\{leaf}");
+            if (key?.GetValue("ProgId") is string progId)
+                return progId.Equals("SwivurlURL", StringComparison.OrdinalIgnoreCase);
+        }
+        return false;
+    }
+}

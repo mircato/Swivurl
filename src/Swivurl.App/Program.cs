@@ -1,0 +1,60 @@
+using Microsoft.UI.Dispatching;
+using Microsoft.UI.Xaml;
+using Swivurl.Core.Diagnostics;
+using Swivurl.Core.Ipc;
+
+namespace Swivurl.App;
+
+public static class Program
+{
+    [STAThread]
+    private static int Main(string[] args)
+    {
+        Log.Component = "app";
+        var request = StartupArgs.Parse(args);
+
+        // Only one app per user session. A second copy (two links clicked while the app was starting)
+        // passes its link to the first one and exits before loading any UI.
+        using var mutex = new Mutex(initiallyOwned: true, $@"Local\{PipeChannel.PipeName}.app", out bool isFirst);
+        if (!isFirst)
+        {
+            for (int i = 0; i < 30; i++)
+            {
+                if (PipeChannel.TrySend(request))
+                    return 0;
+                Thread.Sleep(100); // the first instance may still be starting its pipe
+            }
+            Log.Warn("Another instance holds the mutex but never answered on the pipe");
+            return 1;
+        }
+
+        WinRT.ComWrappersSupport.InitializeComWrappers();
+        Application.Start(p =>
+        {
+            SynchronizationContext.SetSynchronizationContext(new DispatcherQueueSynchronizationContext(DispatcherQueue.GetForCurrentThread()));
+            _ = new App(request);
+        });
+        return 0;
+    }
+}
+
+internal static class StartupArgs
+{
+    /// <summary>Arguments the launcher passes: --open URL --source APP --suggest BROWSER_ID --private</summary>
+    public static LaunchRequest Parse(string[] args)
+    {
+        var request = new LaunchRequest();
+        for (int i = 0; i < args.Length; i++)
+        {
+            string? next = i + 1 < args.Length ? args[i + 1] : null;
+            switch (args[i])
+            {
+                case "--open" when next is not null: request.Url = next; i++; break;
+                case "--source" when next is not null: request.SourceApp = next; i++; break;
+                case "--suggest" when next is not null: request.SuggestedBrowserId = next; i++; break;
+                case "--private": request.SuggestedPrivate = true; break;
+            }
+        }
+        return request;
+    }
+}
