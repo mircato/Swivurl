@@ -1,0 +1,92 @@
+using Swivurl.Core.Models;
+using Swivurl.Core.Routing;
+
+namespace Swivurl.Core.Tests;
+
+public class RoutePlannerTests
+{
+    private static readonly BrowserEntry Chrome = new() { Id = "chrome", Name = "Chrome", ExecutablePath = @"C:\x\chrome.exe" };
+    private static readonly BrowserEntry Edge = new() { Id = "edge", Name = "Edge", ExecutablePath = @"C:\x\msedge.exe" };
+    private static readonly RouteContext FromSlack = new("slack", new DateTime(2026, 12, 7, 10, 0, 0), Weekend.Default);
+
+    private static Settings With(params Rule[] rules) => new() { Browsers = [Chrome, Edge], Rules = [.. rules] };
+
+    [Fact]
+    public void First_matching_rule_opens_its_browser()
+    {
+        var s = With(
+            new Rule { Name = "work", UrlPattern = "jira.com", TargetBrowserId = "edge", OpenPrivate = true },
+            new Rule { Name = "all slack", SourceApps = ["slack"], TargetBrowserId = "chrome" });
+
+        var plan = RoutePlanner.Plan("https://jira.com/x", FromSlack, s);
+        Assert.Equal(RouteAction.OpenInBrowser, plan.Action);
+        Assert.Equal("edge", plan.Browser?.Id);
+        Assert.True(plan.OpenPrivate);
+
+        Assert.Equal("chrome", RoutePlanner.Plan("https://other.com", FromSlack, s).Browser?.Id);
+    }
+
+    [Fact]
+    public void No_match_shows_picker() =>
+        Assert.Equal(RouteAction.ShowPicker, RoutePlanner.Plan("https://a.com", FromSlack, With()).Action);
+
+    [Fact]
+    public void Rule_pointing_at_uninstalled_browser_falls_through_to_next_rule()
+    {
+        var gone = new BrowserEntry { Id = "gone", Name = "Gone", ExecutablePath = @"C:\x\gone.exe", IsInstalled = false };
+        var s = With(new Rule { UrlPattern = "a.com", TargetBrowserId = "gone" }, new Rule { UrlPattern = "a.com", TargetBrowserId = "chrome" });
+        s.Browsers.Add(gone);
+        Assert.Equal("chrome", RoutePlanner.Plan("https://a.com", FromSlack, s).Browser?.Id);
+    }
+
+    [Fact]
+    public void Direct_open_off_turns_match_into_suggestion()
+    {
+        var s = With(new Rule { UrlPattern = "a.com", TargetBrowserId = "edge" });
+        s.General.OpenDirectlyOnRuleMatch = false;
+        var plan = RoutePlanner.Plan("https://a.com", FromSlack, s);
+        Assert.Equal(RouteAction.ShowPicker, plan.Action);
+        Assert.Equal("edge", plan.Browser?.Id);
+    }
+
+    [Fact]
+    public void Pipeline_rewrites_then_cleans_then_routes()
+    {
+        var s = With(new Rule { UrlPattern = "old.reddit.com", TargetBrowserId = "chrome" });
+        s.RewriteRules.Add(new RewriteRule { Name = "old", Pattern = @"^https://www\.reddit\.com/(.*)$", Replacement = "https://old.reddit.com/$1" });
+
+        var plan = RoutePlanner.Plan("https://www.reddit.com/r/x?utm_source=share", FromSlack, s);
+        Assert.Equal("https://old.reddit.com/r/x", plan.Url);
+        Assert.Equal(RouteAction.OpenInBrowser, plan.Action);
+        Assert.Equal(3, plan.Trace!.Count);
+    }
+
+    [Fact]
+    public void Rewrite_to_app_protocol_opens_externally()
+    {
+        var s = With();
+        s.RewriteRules.AddRange(UrlRewriter.Templates());
+        s.RewriteRules.ForEach(r => r.Enabled = true);
+        Assert.Equal(RouteAction.OpenExternal, RoutePlanner.Plan("https://zoom.us/j/1", FromSlack, s).Action);
+    }
+
+    [Fact]
+    public void File_rule_beats_browser_rules()
+    {
+        var s = With(new Rule { UrlPattern = "a.com", TargetBrowserId = "chrome" });
+        s.FileRules.Add(new FileRule { Name = "pdf", Extensions = ".pdf, .epub", AppPath = @"C:\reader.exe" });
+        Assert.Equal(RouteAction.OpenWithApp, RoutePlanner.Plan("https://a.com/doc.PDF?dl=1", FromSlack, s).Action);
+        Assert.Equal(RouteAction.OpenInBrowser, RoutePlanner.Plan("https://a.com/doc.pdf.html", FromSlack, s).Action);
+    }
+
+    [Theory]
+    [InlineData("")]
+    [InlineData(null)]
+    [InlineData("--utility-cmd-prefix=calc")]
+    [InlineData("C:\\x.exe")]
+    public void Non_web_input_never_routes_directly(string? input)
+    {
+        var s = With(new Rule { Name = "catch-all", TargetBrowserId = "chrome" });
+        Assert.Equal(RouteAction.ShowPicker, RoutePlanner.Plan(input, FromSlack, s).Action);
+    }
+}

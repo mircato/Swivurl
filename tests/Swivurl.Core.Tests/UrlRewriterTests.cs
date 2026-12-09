@@ -1,0 +1,54 @@
+using Swivurl.Core.Models;
+using Swivurl.Core.Routing;
+
+namespace Swivurl.Core.Tests;
+
+public class UrlRewriterTests
+{
+    [Fact]
+    public void Zoom_template_rewrites_to_desktop_link()
+    {
+        var rules = UrlRewriter.Templates();
+        rules.ForEach(r => r.Enabled = true);
+        var result = UrlRewriter.Rewrite("https://us02web.zoom.us/j/123456?pwd=abc", rules);
+        Assert.Equal("zoommtg://zoom.us/join?confno=123456&pwd=abc", result.Url);
+    }
+
+    [Fact]
+    public void First_enabled_match_wins_and_disabled_rules_are_skipped()
+    {
+        var rules = new List<RewriteRule>
+        {
+            new() { Name = "off", Enabled = false, Pattern = "a.com", Replacement = "https://off.com/" },
+            new() { Name = "one", Pattern = "^https://a.com/(.*)$", Replacement = "https://one.com/$1" },
+            new() { Name = "two", Pattern = "^https://a.com/(.*)$", Replacement = "https://two.com/$1" },
+        };
+        var result = UrlRewriter.Rewrite("https://a.com/x", rules);
+        Assert.Equal("one", result.Rule?.Name);
+        Assert.Equal("https://one.com/x", result.Url);
+    }
+
+    [Theory]
+    [InlineData("https://x.com/$1", true)]
+    [InlineData("zoommtg://join?$1", true)]
+    public void Literal_scheme_results_are_allowed(string replacement, bool ok) =>
+        Assert.Equal(ok, UrlRewriter.Rewrite("https://a.com/q", [new() { Pattern = "^https://a.com/(.*)$", Replacement = replacement }]).IsRewritten);
+
+    [Fact]
+    public void Scheme_taken_from_the_incoming_link_must_be_web()
+    {
+        // A loose rule that copies the whole incoming value cannot be abused to produce file: or other schemes.
+        var rule = new RewriteRule { Pattern = "^(.*)!go$", Replacement = "$1" };
+        Assert.False(UrlRewriter.Rewrite("file:///C:/Windows/System32/calc.exe!go", [rule]).IsRewritten);
+        Assert.False(UrlRewriter.Rewrite("ms-settings:privacy!go", [rule]).IsRewritten);
+        Assert.True(UrlRewriter.Rewrite("https://ok.com/!go", [rule]).IsRewritten);
+    }
+
+    [Fact]
+    public void File_scheme_is_refused_even_when_literal() =>
+        Assert.False(UrlRewriter.Rewrite("https://a.com/x", [new() { Pattern = "^https://a.com/(.*)$", Replacement = "file:///C:/$1" }]).IsRewritten);
+
+    [Fact]
+    public void Invalid_regex_is_skipped() =>
+        Assert.False(UrlRewriter.Rewrite("https://a.com", [new() { Pattern = "([", Replacement = "https://b.com" }]).IsRewritten);
+}

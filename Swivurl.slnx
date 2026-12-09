@@ -1,0 +1,10 @@
+<Solution>
+  <Folder Name="/src/">
+    <Project Path="src/Swivurl.Core/Swivurl.Core.csproj" />
+    <Project Path="src/Swivurl.Launcher/Swivurl.Launcher.csproj" />
+  </Folder>
+  <Folder Name="/tests/">
+    <Project Path="tests/Swivurl.Core.Tests/Swivurl.Core.Tests.csproj" />
+    <Project Path="tests/TestBrowserStub/TestBrowserStub.csproj" />
+  </Folder>
+</Solution>

@@ -1,0 +1,41 @@
+using Swivurl.Core.Models;
+using Swivurl.Core.Routing;
+
+namespace Swivurl.Core.Tests;
+
+public class UrlCleanerTests
+{
+    private static readonly CleanerSettings On = new();
+
+    [Theory]
+    [InlineData("https://a.com/p?utm_source=x&id=5", "https://a.com/p?id=5")]
+    [InlineData("https://a.com/p?id=5&fbclid=abc", "https://a.com/p?id=5")]
+    [InlineData("https://a.com/p?utm_source=x", "https://a.com/p")]
+    [InlineData("https://a.com/p?utm_source=x#frag", "https://a.com/p#frag")]
+    [InlineData("https://a.com/p?a=1&utm_medium=x&b=2#f", "https://a.com/p?a=1&b=2#f")]
+    [InlineData("https://a.com/p?UTM_SOURCE=x&a=1", "https://a.com/p?a=1")]
+    public void Removes_tracking_parameters(string input, string expected) =>
+        Assert.Equal(expected, UrlCleaner.Clean(input, On));
+
+    [Theory]
+    [InlineData("https://a.com/p?q=%20hello%2Bworld&utm_source=x", "https://a.com/p?q=%20hello%2Bworld")]
+    [InlineData("https://a.com/p?b=2&a=1&gclid=z", "https://a.com/p?b=2&a=1")]
+    public void Keeps_other_parameters_exactly_as_they_were(string input, string expected) =>
+        Assert.Equal(expected, UrlCleaner.Clean(input, On));
+
+    [Theory]
+    [InlineData("https://a.com/p?id=5")]
+    [InlineData("https://a.com/p")]
+    [InlineData("mailto:x@y.com?utm_source=x")]
+    [InlineData("not a url")]
+    public void Leaves_other_links_untouched(string input) =>
+        Assert.Equal(input, UrlCleaner.Clean(input, On));
+
+    [Fact]
+    public void Respects_disabled_custom_and_off()
+    {
+        var s = new CleanerSettings { DisabledParameters = ["si"], ExtraParameters = ["ref"] };
+        Assert.Equal("https://a.com/?si=1", UrlCleaner.Clean("https://a.com/?si=1&ref=me", s));
+        Assert.Equal("https://a.com/?utm_source=x", UrlCleaner.Clean("https://a.com/?utm_source=x", new CleanerSettings { Enabled = false }));
+    }
+}

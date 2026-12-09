@@ -1,0 +1,14 @@
+namespace Swivurl.Core.Ipc;
+
+/// <summary>Sent from the launcher to the running app.</summary>
+public sealed class LaunchRequest
+{
+    /// <summary>Null means "just open Swivurl" (e.g. launched from the Start menu).</summary>
+    public string? Url { get; set; }
+    public string? OriginalUrl { get; set; }
+    public string? SourceApp { get; set; }
+
+    /// <summary>Browser suggested by a rule when direct opening is turned off.</summary>
+    public string? SuggestedBrowserId { get; set; }
+    public bool SuggestedPrivate { get; set; }
+}

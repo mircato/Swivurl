@@ -1,0 +1,102 @@
+using Swivurl.Core.Models;
+using Swivurl.Core.Storage;
+
+namespace Swivurl.Core.Tests;
+
+public sealed class StorageTests : IDisposable
+{
+    private readonly string _dir = Directory.CreateTempSubdirectory("swivurl-test-").FullName;
+
+    public void Dispose() => Directory.Delete(_dir, recursive: true);
+
+    [Fact]
+    public void Settings_round_trip()
+    {
+        var store = new SettingsStore(Path.Combine(_dir, "s.json"));
+        var s = new Settings { FallbackBrowserId = "x" };
+        s.Rules.Add(new Rule { Name = "r", UrlPattern = "a.com", Days = DayFilter.Workdays, SourceApps = ["slack"] });
+        s.General.WeekendDays = [DayOfWeek.Friday, DayOfWeek.Saturday];
+        store.Save(s);
+
+        var loaded = store.Load();
+        Assert.Equal("x", loaded.FallbackBrowserId);
+        Assert.Equal(DayFilter.Workdays, loaded.Rules.Single().Days);
+        Assert.Equal([DayOfWeek.Friday, DayOfWeek.Saturday], loaded.General.WeekendDays);
+        Assert.Contains("\"workdays\"", File.ReadAllText(store.FilePath), StringComparison.OrdinalIgnoreCase); // enums readable on disk
+    }
+
+    [Fact]
+    public void Missing_file_gives_defaults() =>
+        Assert.Empty(new SettingsStore(Path.Combine(_dir, "none.json")).Load().Rules);
+
+    [Fact]
+    public void Corrupt_file_gives_defaults_and_is_kept_aside()
+    {
+        string path = Path.Combine(_dir, "s.json");
+        File.WriteAllText(path, "{ not json");
+        Assert.NotNull(new SettingsStore(path).Load());
+        Assert.Single(Directory.GetFiles(_dir, "s.json.corrupt-*"));
+        Assert.Equal("{ not json", File.ReadAllText(path)); // original not overwritten
+    }
+
+    [Fact]
+    public void Null_lists_from_hand_edited_files_are_repaired()
+    {
+        string path = Path.Combine(_dir, "s.json");
+        File.WriteAllText(path, """{ "rules": null, "browsers": null, "cleaner": null, /* comment */ }""");
+        var s = new SettingsStore(path).Load();
+        Assert.NotNull(s.Rules);
+        Assert.NotNull(s.Cleaner.ExtraParameters);
+    }
+
+    [Fact]
+    public void Save_leaves_no_temp_files()
+    {
+        var store = new SettingsStore(Path.Combine(_dir, "s.json"));
+        for (int i = 0; i < 5; i++) store.Save(new Settings());
+        Assert.Equal(["s.json"], Directory.GetFiles(_dir).Select(Path.GetFileName));
+    }
+
+    [Fact]
+    public async Task Concurrent_reads_during_saves_never_see_a_partial_file()
+    {
+        var store = new SettingsStore(Path.Combine(_dir, "s.json"));
+        var big = new Settings();
+        for (int i = 0; i < 300; i++) big.Rules.Add(new Rule { Name = "rule " + i, UrlPattern = $"site{i}.com" });
+        store.Save(big);
+
+        using var cts = new CancellationTokenSource(TimeSpan.FromSeconds(2));
+        var writer = Task.Run(() => { while (!cts.IsCancellationRequested) store.Save(big); }, TestContext.Current.CancellationToken);
+        int reads = 0;
+        while (!cts.IsCancellationRequested)
+        {
+            Assert.Equal(300, store.Load().Rules.Count);
+            reads++;
+        }
+        await writer;
+        Assert.True(reads > 10);
+        Assert.Empty(Directory.GetFiles(_dir, "*.corrupt-*"));
+    }
+
+    [Fact]
+    public void History_appends_reads_newest_first_and_trims()
+    {
+        var h = new HistoryStore(Path.Combine(_dir, "h.jsonl"));
+        for (int i = 0; i < 50; i++)
+            h.Append(new HistoryEntry { Url = "https://a.com/" + i, Time = DateTimeOffset.Now }, maxEntries: 10);
+
+        var all = h.Read();
+        Assert.Equal("https://a.com/49", all[0].Url);
+        Assert.True(all.Count <= 30, $"history should be compacted, had {all.Count}");
+        Assert.Equal(10, h.Read(10).Count);
+    }
+
+    [Fact]
+    public void History_survives_a_torn_last_line()
+    {
+        var h = new HistoryStore(Path.Combine(_dir, "h.jsonl"));
+        h.Append(new HistoryEntry { Url = "https://ok.com" }, 100);
+        File.AppendAllText(h.FilePath, "{\"url\":\"https://torn");
+        Assert.Equal("https://ok.com", h.Read().Single().Url);
+    }
+}
