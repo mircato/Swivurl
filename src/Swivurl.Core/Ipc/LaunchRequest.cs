@@ -11,4 +11,10 @@ public sealed class LaunchRequest
     /// <summary>Browser suggested by a rule when direct opening is turned off.</summary>
     public string? SuggestedBrowserId { get; set; }
     public bool SuggestedPrivate { get; set; }
+
+    /// <summary>Instead of a link: "settings" opens the settings window, "tray" starts quietly.</summary>
+    public string? Command { get; set; }
+
+    public const string SettingsCommand = "settings";
+    public const string TrayCommand = "tray";
 }

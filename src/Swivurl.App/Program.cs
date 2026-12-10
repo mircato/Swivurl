@@ -53,6 +53,8 @@ internal static class StartupArgs
                 case "--source" when next is not null: request.SourceApp = next; i++; break;
                 case "--suggest" when next is not null: request.SuggestedBrowserId = next; i++; break;
                 case "--private": request.SuggestedPrivate = true; break;
+                case "--settings": request.Command = LaunchRequest.SettingsCommand; break;
+                case "--tray": request.Command = LaunchRequest.TrayCommand; break;
             }
         }
         return request;

@@ -41,6 +41,7 @@ public sealed partial class PickerWindow : Window
 
         ExtendsContentIntoTitleBar = true;
         SetTitleBar(DragArea);
+        DragArea.SizeChanged += (_, _) => UpdateTitleBarPassthrough();
 
         var presenter = OverlappedPresenter.Create();
         presenter.IsResizable = false;
@@ -82,6 +83,7 @@ public sealed partial class PickerWindow : Window
 
         ApplyAppearance();
         ApplyStrings();
+        UpdateTitleBarPassthrough();
         ErrorBar.IsOpen = false;
 
         bool hasLink = !string.IsNullOrEmpty(request.Url);
@@ -271,24 +273,36 @@ public sealed partial class PickerWindow : Window
         CopyIcon.Glyph = ""; // checkmark
     }
 
-    private void OnSetDefaultClick(object sender, RoutedEventArgs e)
+    private void OnSetDefaultClick(object sender, RoutedEventArgs e) =>
+        ReadyStatus.Text = AppHost.MakeDefault() ?? Strings.SetDefaultNext;
+
+    private void OnSettingsClick(object sender, RoutedEventArgs e)
     {
-        if (!File.Exists(AppHost.LauncherPath))
-        {
-            ReadyStatus.Text = Strings.LauncherMissing;
+        Dismiss();
+        _host.OpenSettings();
+    }
+
+    public bool IsShowing => AppWindow.IsVisible;
+
+    /// <summary>
+    /// The buttons sit inside the drag area; without passthrough regions the title bar would swallow
+    /// their clicks. Recomputed on resize and when the layout flips between left-to-right and Arabic.
+    /// </summary>
+    private void UpdateTitleBarPassthrough()
+    {
+        if (DragArea.XamlRoot is null)
             return;
-        }
-        try
+        double scale = DragArea.XamlRoot.RasterizationScale;
+        var rects = new List<RectInt32>();
+        foreach (var button in new FrameworkElement[] { SettingsButton, CloseButton })
         {
-            BrowserRegistration.Register(AppHost.LauncherPath);
-            Process.Start(new ProcessStartInfo(BrowserRegistration.DefaultAppsSettingsUri) { UseShellExecute = true })?.Dispose();
-            ReadyStatus.Text = Strings.SetDefaultNext;
+            if (button.ActualWidth <= 0)
+                continue;
+            var bounds = button.TransformToVisual(null).TransformBounds(new Windows.Foundation.Rect(0, 0, button.ActualWidth, button.ActualHeight));
+            rects.Add(new RectInt32((int)(bounds.X * scale), (int)(bounds.Y * scale), (int)Math.Ceiling(bounds.Width * scale), (int)Math.Ceiling(bounds.Height * scale)));
         }
-        catch (Exception ex) when (ex is UnauthorizedAccessException or IOException or System.ComponentModel.Win32Exception)
-        {
-            Log.Error("Registering as a browser failed", ex);
-            ReadyStatus.Text = ex.Message;
-        }
+        Microsoft.UI.Input.InputNonClientPointerSource.GetForWindowId(AppWindow.Id)
+            .SetRegionRects(Microsoft.UI.Input.NonClientRegionKind.Passthrough, [.. rects]);
     }
 
     private void OnSuggestedLoaded(object sender, RoutedEventArgs e) => ((TextBlock)sender).Text = Strings.Suggested;
@@ -309,28 +323,11 @@ public sealed partial class PickerWindow : Window
         HintText.Text = Strings.Hint;
         ToolTipService.SetToolTip(CopyButton, Strings.CopyLink);
         ToolTipService.SetToolTip(CloseButton, Strings.Close);
+        ToolTipService.SetToolTip(SettingsButton, Strings.TraySettings);
+        SettingsLink.Content = Strings.OpenSettings;
     }
 
-    private void ApplyAppearance()
-    {
-        Root.RequestedTheme = _settings.Appearance.Theme switch
-        {
-            ThemeMode.Light => ElementTheme.Light,
-            ThemeMode.Dark => ElementTheme.Dark,
-            _ => ElementTheme.Default,
-        };
-
-        SystemBackdrop = _settings.Appearance.Backdrop switch
-        {
-            BackdropKind.Mica => SystemBackdrop as MicaBackdrop is { Kind: Microsoft.UI.Composition.SystemBackdrops.MicaKind.Base } m ? m : new MicaBackdrop(),
-            BackdropKind.MicaAlt => new MicaBackdrop { Kind = Microsoft.UI.Composition.SystemBackdrops.MicaKind.BaseAlt },
-            BackdropKind.Acrylic => new DesktopAcrylicBackdrop(),
-            _ => null,
-        };
-        Root.Background = SystemBackdrop is null
-            ? (Brush)Application.Current.Resources["SolidBackgroundFillColorBaseBrush"]
-            : new SolidColorBrush(Colors.Transparent);
-    }
+    private void ApplyAppearance() => WindowAppearance.Apply(this, Root, _settings.Appearance);
 
     /// <summary>Centered on the monitor the mouse is on: that is where the user just clicked.</summary>
     private void PlaceOnCursorMonitor(int widthDip, int heightDip)

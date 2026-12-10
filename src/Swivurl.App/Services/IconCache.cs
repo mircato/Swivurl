@@ -15,6 +15,10 @@ public static class IconCache
 {
     private static readonly Dictionary<string, Task<ImageSource?>> Cache = new(StringComparer.OrdinalIgnoreCase);
 
+    // The shell's thumbnail reader rejects some overlapping requests ("data not yet available"),
+    // so icons load one at a time. Each takes a few milliseconds and the result is cached.
+    private static readonly SemaphoreSlim Gate = new(1, 1);
+
     /// <summary>Call on the UI thread (BitmapImage is a UI object).</summary>
     public static Task<ImageSource?> GetAsync(string exePath)
     {
@@ -27,6 +31,19 @@ public static class IconCache
     }
 
     private static async Task<ImageSource?> LoadAsync(string exePath)
+    {
+        await Gate.WaitAsync();
+        try
+        {
+            return await LoadOnceAsync(exePath);
+        }
+        finally
+        {
+            Gate.Release();
+        }
+    }
+
+    private static async Task<ImageSource?> LoadOnceAsync(string exePath)
     {
         for (int attempt = 1; attempt <= 2; attempt++)
         {

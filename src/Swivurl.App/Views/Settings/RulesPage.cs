@@ -1,0 +1,222 @@
+using Microsoft.UI.Xaml;
+using Microsoft.UI.Xaml.Controls;
+using Swivurl.App.Services;
+using Swivurl.Core.Models;
+using Swivurl.Core.Platform;
+using Swivurl.Core.Routing;
+using static Swivurl.App.Services.Strings;
+
+namespace Swivurl.App.Preferences;
+
+internal static class RulesPage
+{
+    public static UIElement Build(SettingsWindow w)
+    {
+        var s = w.Settings;
+        var page = Ui.Column(4);
+
+        page.Children.Add(Ui.Text(T(
+            "Checked from top to bottom; the first rule that matches decides. Every condition you set must match.",
+            "تُفحص من الأعلى للأسفل، وأول قاعدة تتطابق هي التي تقرر. يجب أن تتحقق كل الشروط التي تحددها."), secondary: true));
+
+        page.Children.Add(Tester(w));
+
+        var add = Ui.Button(T("Add rule", "إضافة قاعدة"), async () =>
+        {
+            var rule = new Rule { TargetBrowserId = s.Browsers.FirstOrDefault(b => b.IsInstalled && !b.Hidden)?.Id ?? "" };
+            if (await EditAsync(w, rule))
+            {
+                s.Rules.Add(rule);
+                w.Save();
+                w.Refresh();
+            }
+        }, "", accent: true);
+        add.Margin = new Thickness(0, 16, 0, 8);
+        page.Children.Add(add);
+
+        if (s.Rules.Count == 0)
+            page.Children.Add(Ui.EmptyState(T(
+                "No rules yet. Add one here, or tick \"Always open … in the chosen browser\" in the picker.",
+                "لا توجد قواعد بعد. أضف واحدة هنا، أو فعّل \"افتح … دائمًا في المتصفح الذي تختاره\" في نافذة الاختيار.")));
+
+        foreach (var rule in s.Rules)
+            page.Children.Add(RuleCard(w, rule));
+
+        return page;
+    }
+
+    private static UIElement RuleCard(SettingsWindow w, Rule rule)
+    {
+        var s = w.Settings;
+        var browser = s.Browsers.FirstOrDefault(b => b.Id == rule.TargetBrowserId);
+        string target = browser is null ? T("missing browser", "متصفح غير موجود") : browser.Name;
+        if (rule.OpenPrivate) target += T(" (private)", " (خاص)");
+
+        var description = Ui.Column(2);
+        bool named = !string.IsNullOrWhiteSpace(rule.Name);
+        if (named || rule.UrlPattern is null)
+            description.Children.Add(Ui.Ltr(rule.UrlPattern ?? T("Any link", "أي رابط"), secondary: true));
+        description.Children.Add(Ui.Text($"{Arrow} {target}{Conditions(rule, s)}", secondary: true, size: 12));
+
+        var enabled = Ui.Toggle(rule.Enabled, on => { rule.Enabled = on; w.Save(); });
+        return new CommunityToolkit.WinUI.Controls.SettingsCard
+        {
+            Header = named ? rule.Name : rule.UrlPattern ?? T("Every link", "كل الروابط"),
+            Description = description,
+            Content = Ui.Row(enabled, Ui.ListActions(s.Rules, rule, () => { w.Save(); w.Refresh(); },
+                edit: async () =>
+                {
+                    if (await EditAsync(w, rule)) { w.Save(); w.Refresh(); }
+                },
+                delete: async () =>
+                {
+                    if (!await w.ConfirmAsync(T("Delete this rule?", "حذف هذه القاعدة؟"), rule.Name.Length > 0 ? rule.Name : rule.UrlPattern ?? "", Delete))
+                        return;
+                    s.Rules.Remove(rule);
+                    w.Save();
+                    w.Refresh();
+                })),
+        };
+    }
+
+    private static string Conditions(Rule rule, Core.Models.Settings s)
+    {
+        var parts = new List<string>();
+        if (rule.SourceApps.Count > 0)
+            parts.Add(T("from ", "من ") + string.Join(", ", rule.SourceApps.Select(SourceAppDetector.FriendlyName)));
+        if (rule.Days == DayFilter.Workdays) parts.Add(T("workdays", "أيام العمل"));
+        if (rule.Days == DayFilter.Weekends) parts.Add(T("weekends", "العطلة"));
+        if (rule.StartTime is not null && rule.EndTime is not null)
+            parts.Add($"‎{rule.StartTime}–{rule.EndTime}‎");
+        return parts.Count == 0 ? "" : "  ·  " + string.Join("  ·  ", parts);
+    }
+
+    // ---------------- tester ----------------
+
+    private static UIElement Tester(SettingsWindow w)
+    {
+        var url = new TextBox { PlaceholderText = "https://github.com/…", FlowDirection = FlowDirection.LeftToRight, MinWidth = 340 };
+        var app = new TextBox { PlaceholderText = T("From app (optional), e.g. slack", "من تطبيق (اختياري)، مثل slack"), FlowDirection = FlowDirection.LeftToRight, Width = 220 };
+        var result = Ui.Column(4);
+
+        void Run()
+        {
+            result.Children.Clear();
+            if (string.IsNullOrWhiteSpace(url.Text))
+                return;
+            var settings = w.Settings;
+            string? source = string.IsNullOrWhiteSpace(app.Text) ? null : app.Text.Trim();
+            var plan = RoutePlanner.Plan(url.Text.Trim(), RouteContext.Create(source, settings.General.WeekendDays), settings);
+
+            string outcome = plan.Action switch
+            {
+                RouteAction.OpenInBrowser => T($"Opens in {plan.Browser!.Name}", $"يُفتح في {plan.Browser!.Name}") + (plan.OpenPrivate ? T(" (private)", " (خاص)") : ""),
+                RouteAction.OpenWithApp => T($"Opens with {Path.GetFileName(plan.FileRule!.AppPath)}", $"يُفتح باستخدام {Path.GetFileName(plan.FileRule!.AppPath)}"),
+                RouteAction.OpenExternal => T("Handed to Windows (app link)", "يُسلَّم إلى Windows (رابط تطبيق)"),
+                _ when plan.Browser is not null => T($"Shows the picker with {plan.Browser.Name} suggested", $"تظهر نافذة الاختيار مع اقتراح {plan.Browser.Name}"),
+                _ => T("Shows the picker", "تظهر نافذة الاختيار"),
+            };
+            if (plan.Rule is not null)
+                outcome += T($" — rule \"{RuleTitle(plan.Rule)}\"", $" — القاعدة \"{RuleTitle(plan.Rule)}\"");
+            result.Children.Add(new TextBlock { Text = outcome, FontWeight = Microsoft.UI.Text.FontWeights.SemiBold, TextWrapping = TextWrapping.Wrap });
+            if (plan.Url != url.Text.Trim())
+                result.Children.Add(Ui.Ltr(plan.Url));
+            foreach (var line in plan.Trace ?? [])
+                result.Children.Add(Ui.Ltr("• " + line));
+        }
+
+        url.KeyDown += (_, e) => { if (e.Key == Windows.System.VirtualKey.Enter) Run(); };
+        app.KeyDown += (_, e) => { if (e.Key == Windows.System.VirtualKey.Enter) Run(); };
+
+        var expander = Ui.Expander(
+            T("Test a link", "اختبار رابط"),
+            T("See what Swivurl would do with a link, and which rule decides.", "اعرف ماذا سيفعل Swivurl برابط، وأي قاعدة تقرر."),
+            "");
+        var inputs = Ui.Row(url, app, Ui.Button(T("Test", "اختبار"), Run, accent: true));
+        expander.Items.Add(new CommunityToolkit.WinUI.Controls.SettingsCard
+        {
+            Content = Ui.Column(10, inputs, result),
+            HorizontalContentAlignment = HorizontalAlignment.Stretch,
+            ContentAlignment = CommunityToolkit.WinUI.Controls.ContentAlignment.Left,
+        });
+        return expander;
+    }
+
+    private static string RuleTitle(Rule rule) => rule.Name.Length > 0 ? rule.Name : rule.UrlPattern ?? "*";
+
+    // ---------------- editor ----------------
+
+    /// <summary>Edits <paramref name="rule"/> in place. Returns true when saved.</summary>
+    public static async Task<bool> EditAsync(SettingsWindow w, Rule rule)
+    {
+        var s = w.Settings;
+        var name = Ui.TextBox(T("Name", "الاسم"), rule.Name, Optional);
+        var pattern = Ui.TextBox(T("Link", "الرابط"), rule.UrlPattern, "github.com", ltr: true);
+        var kind = new ComboBox { Header = T("Match as", "طريقة المطابقة"), MinWidth = 260 };
+        kind.Items.Add(T("Site or address (github.com, github.com/org)", "موقع أو عنوان (github.com، github.com/org)"));
+        kind.Items.Add(T("Wildcard (*.example.com/*)", "نمط بعلامة * (*.example.com/*)"));
+        kind.Items.Add(T("Regular expression", "تعبير نمطي (Regex)"));
+        kind.SelectedIndex = (int)rule.PatternKind;
+        var patternError = new TextBlock { FontSize = 12, Style = Ui.Style("SwCriticalText"), TextWrapping = TextWrapping.Wrap, Visibility = Visibility.Collapsed };
+
+        var apps = Ui.TextBox(T("From apps", "من التطبيقات"), string.Join(", ", rule.SourceApps),
+            T("Any app. Or e.g. slack, teams, outlook", "أي تطبيق. أو مثلًا slack, teams, outlook"), ltr: true);
+
+        var days = new ComboBox { Header = T("Days", "الأيام"), MinWidth = 200 };
+        days.Items.Add(T("Any day", "أي يوم"));
+        days.Items.Add(T("Workdays", "أيام العمل"));
+        days.Items.Add(T("Weekend", "العطلة"));
+        days.SelectedIndex = (int)rule.Days;
+
+        bool hasTime = rule.StartTime is not null && rule.EndTime is not null;
+        var timeCheck = new CheckBox { Content = T("Only between", "فقط بين"), IsChecked = hasTime };
+        var start = new TimePicker { ClockIdentifier = "24HourClock", SelectedTime = ParseTime(rule.StartTime) ?? new TimeSpan(9, 0, 0), IsEnabled = hasTime };
+        var end = new TimePicker { ClockIdentifier = "24HourClock", SelectedTime = ParseTime(rule.EndTime) ?? new TimeSpan(17, 0, 0), IsEnabled = hasTime };
+        timeCheck.Click += (_, _) => start.IsEnabled = end.IsEnabled = timeCheck.IsChecked == true;
+        var time = Ui.Column(6, timeCheck, Ui.Row(start, new TextBlock { Text = "–", VerticalAlignment = VerticalAlignment.Center }, end));
+
+        var browsers = s.Browsers.ToList();
+        var browser = new ComboBox { Header = T("Open in", "الفتح في"), MinWidth = 260 };
+        foreach (var b in browsers)
+            browser.Items.Add(b.Hidden ? $"{b.Name} ({Strings.Hidden})" : b.IsInstalled ? b.Name : $"{b.Name} ({NotInstalled})");
+        browser.SelectedIndex = browsers.FindIndex(b => b.Id == rule.TargetBrowserId);
+        var openPrivate = new CheckBox { Content = PrivateWindow, IsChecked = rule.OpenPrivate };
+
+        var form = Ui.Column(12,
+            name, pattern, kind, patternError, apps, days, time,
+            Ui.Column(6, browser, openPrivate));
+        form.MinWidth = 440;
+
+        var dialog = w.Dialog(T("Rule", "قاعدة"), form, Strings.Save);
+        void Validate()
+        {
+            string? error = PatternMatcher.Validate(string.IsNullOrWhiteSpace(pattern.Text) ? null : pattern.Text.Trim(), (PatternKind)Math.Max(0, kind.SelectedIndex));
+            patternError.Text = error ?? "";
+            patternError.Visibility = error is null ? Visibility.Collapsed : Visibility.Visible;
+            dialog.IsPrimaryButtonEnabled = error is null && browser.SelectedIndex >= 0;
+        }
+        pattern.TextChanged += (_, _) => Validate();
+        kind.SelectionChanged += (_, _) => Validate();
+        browser.SelectionChanged += (_, _) => Validate();
+        Validate();
+
+        if (await dialog.ShowAsync() != ContentDialogResult.Primary)
+            return false;
+
+        rule.Name = name.Text.Trim();
+        rule.UrlPattern = string.IsNullOrWhiteSpace(pattern.Text) ? null : pattern.Text.Trim();
+        rule.PatternKind = (PatternKind)kind.SelectedIndex;
+        rule.SourceApps = [.. apps.Text.Split([',', ';', ' '], StringSplitOptions.RemoveEmptyEntries | StringSplitOptions.TrimEntries)
+            .Select(a => a.EndsWith(".exe", StringComparison.OrdinalIgnoreCase) ? a[..^4] : a)];
+        rule.Days = (DayFilter)days.SelectedIndex;
+        bool timed = timeCheck.IsChecked == true && start.SelectedTime is not null && end.SelectedTime is not null;
+        rule.StartTime = timed ? start.SelectedTime!.Value.ToString(@"hh\:mm") : null;
+        rule.EndTime = timed ? end.SelectedTime!.Value.ToString(@"hh\:mm") : null;
+        rule.TargetBrowserId = browsers[browser.SelectedIndex].Id;
+        rule.OpenPrivate = openPrivate.IsChecked == true;
+        return true;
+    }
+
+    private static TimeSpan? ParseTime(string? value) =>
+        TimeSpan.TryParseExact(value, @"hh\:mm", null, out var t) ? t : null;
+}

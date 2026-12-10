@@ -12,7 +12,7 @@ namespace Swivurl.App.Interop;
 internal sealed unsafe class TrayIcon : IDisposable
 {
     private const uint CallbackMessage = WM_APP + 1;
-    private const uint IdOpen = 1, IdExit = 2;
+    private const uint IdOpen = 1, IdExit = 2, IdSettings = 3;
     private const string WindowClass = "Swivurl.TrayWindow";
 
     private static TrayIcon? s_current;
@@ -24,6 +24,7 @@ internal sealed unsafe class TrayIcon : IDisposable
     private readonly uint _taskbarCreated;
 
     public event Action? OpenRequested;
+    public event Action? SettingsRequested;
     public event Action? ExitRequested;
 
     public TrayIcon(string iconPath, string tooltip)
@@ -79,6 +80,7 @@ internal sealed unsafe class TrayIcon : IDisposable
         try
         {
             AppendMenuW(menu, MF_STRING, IdOpen, Strings.TrayOpen);
+            AppendMenuW(menu, MF_STRING, IdSettings, Strings.TraySettings);
             AppendMenuW(menu, MF_SEPARATOR, 0, null);
             AppendMenuW(menu, MF_STRING, IdExit, Strings.TrayExit);
 
@@ -89,6 +91,7 @@ internal sealed unsafe class TrayIcon : IDisposable
             PostMessageW(_hwnd, WM_NULL, 0, 0);
 
             if (command == IdOpen) OpenRequested?.Invoke();
+            else if (command == IdSettings) SettingsRequested?.Invoke();
             else if (command == IdExit) ExitRequested?.Invoke();
         }
         finally

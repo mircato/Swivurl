@@ -58,6 +58,16 @@ public sealed class SettingsStore(string path)
     public static Settings Deserialize(string json) =>
         JsonSerializer.Deserialize(json, SwivurlJsonContext.Default.Settings) ?? new Settings();
 
+    /// <summary>For importing an exported file: parses and upgrades it. Throws <see cref="JsonException"/> if invalid.</summary>
+    public static Settings ParseExported(string json)
+    {
+        var settings = Deserialize(json);
+        if (settings.SchemaVersion > Settings.CurrentSchemaVersion)
+            throw new JsonException($"This file comes from a newer Swivurl (settings version {settings.SchemaVersion}).");
+        SettingsMigrator.Migrate(settings);
+        return settings;
+    }
+
     private void TryQuarantine()
     {
         try

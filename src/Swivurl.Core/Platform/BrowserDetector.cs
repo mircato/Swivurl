@@ -58,7 +58,7 @@ public static class BrowserDetector
     }
 
     // Internet Explorer is still registered on Windows 10/11 but only redirects to Edge.
-    private static bool IsIgnored(string exe) =>
+    internal static bool IsIgnored(string exe) =>
         Path.GetFileName(exe).Equals("iexplore.exe", StringComparison.OrdinalIgnoreCase) ||
         Path.GetFileName(exe).Equals("Swivurl.exe", StringComparison.OrdinalIgnoreCase);
 

@@ -16,9 +16,17 @@ internal static class DevCapture
 {
     public static async Task SaveAsync(FrameworkElement root, string path, AppHost host)
     {
+        await Task.Delay(1500);
+        await CaptureAsync(root, path);
+
+        if (Environment.GetEnvironmentVariable("SWIVURL_CAPTURE_EXIT") == "1")
+            host.Exit();
+    }
+
+    public static async Task CaptureAsync(FrameworkElement root, string path)
+    {
         try
         {
-            await Task.Delay(1500);
             // The Mica backdrop is not part of the visual tree, so give the capture a solid theme background.
             // Use the window's own theme, not the app-level brush (which follows the system theme).
             if (root is Microsoft.UI.Xaml.Controls.Panel panel)
@@ -39,14 +47,11 @@ internal static class DevCapture
             stream.Seek(0);
             await using var file = File.Create(path);
             await stream.AsStreamForRead().CopyToAsync(file);
-            Log.Info($"Captured picker to {path}");
+            Log.Info($"Captured {path}");
         }
         catch (Exception ex)
         {
             Log.Error("Capture failed", ex);
         }
-
-        if (Environment.GetEnvironmentVariable("SWIVURL_CAPTURE_EXIT") == "1")
-            host.Exit();
     }
 }

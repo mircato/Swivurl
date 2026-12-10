@@ -5,6 +5,9 @@ public static class AppPaths
     /// <summary>Lets tests (and portable installs) redirect all data to one folder.</summary>
     public const string DataDirOverrideVariable = "SWIVURL_DATA_DIR";
 
+    /// <summary>True when data is redirected (tests, captures): the app must not change system-wide state then.</summary>
+    public static bool IsRedirected => Override is not null;
+
     private static string? Override => Environment.GetEnvironmentVariable(DataDirOverrideVariable) is { Length: > 0 } v ? v : null;
 
     /// <summary>Roaming: settings follow the user.</summary>

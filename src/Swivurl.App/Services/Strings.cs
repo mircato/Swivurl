@@ -7,7 +7,7 @@ namespace Swivurl.App.Services;
 /// UI text in English and Arabic. Kept in code rather than .resw so it works the same packaged or
 /// unpackaged and under Native AOT, and so both languages sit side by side for review.
 /// </summary>
-public static class Strings
+public static partial class Strings
 {
     private static bool _arabic;
 
@@ -21,7 +21,7 @@ public static class Strings
         _arabic = code.Equals("ar", StringComparison.OrdinalIgnoreCase);
     }
 
-    private static string T(string en, string ar) => _arabic ? ar : en;
+    internal static string T(string en, string ar) => _arabic ? ar : en;
 
     public static string FromApp(string app) => T($"from {app}", $"من {app}");
     public static string PrivateWindow => T("Private window", "نافذة خاصة");
@@ -46,6 +46,7 @@ public static class Strings
     public static string SetDefaultNext => T("Now pick Swivurl in Windows Settings.", "اختر Swivurl الآن من إعدادات Windows.");
     public static string LauncherMissing => T("Swivurl.exe was not found next to the app.", "لم يتم العثور على Swivurl.exe بجوار التطبيق.");
     public static string OpenFailed(string name) => T($"Couldn't open {name}. Details are in the log.", $"تعذر فتح {name}. التفاصيل موجودة في السجل.");
+    public static string OpenSettings => T("Open settings", "فتح الإعدادات");
     public static string TrayOpen => T("Open Swivurl", "فتح Swivurl");
     public static string TrayExit => T("Exit", "خروج");
     public static string NotInstalled => T("not found", "غير موجود");
