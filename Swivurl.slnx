@@ -3,6 +3,7 @@
     <Project Path="src/Swivurl.Core/Swivurl.Core.csproj" />
     <Project Path="src/Swivurl.Launcher/Swivurl.Launcher.csproj" />
     <Project Path="src/Swivurl.App/Swivurl.App.csproj" />
+    <Project Path="src/Swivurl.Setup/Swivurl.Setup.csproj" />
   </Folder>
   <Folder Name="/tests/">
     <Project Path="tests/Swivurl.Core.Tests/Swivurl.Core.Tests.csproj" />

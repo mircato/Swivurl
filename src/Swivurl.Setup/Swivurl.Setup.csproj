@@ -1,0 +1,21 @@
+<Project Sdk="Microsoft.NET.Sdk">
+  <PropertyGroup>
+    <OutputType>WinExe</OutputType>
+    <AssemblyName>SwivurlSetup</AssemblyName>
+    <RootNamespace>Swivurl.Setup</RootNamespace>
+    <PublishAot>true</PublishAot>
+    <AllowUnsafeBlocks>true</AllowUnsafeBlocks>
+    <InvariantGlobalization>true</InvariantGlobalization>
+    <UseSystemResourceKeys>true</UseSystemResourceKeys>
+    <OptimizationPreference>Size</OptimizationPreference>
+    <ApplicationIcon>..\Swivurl.Launcher\Swivurl.ico</ApplicationIcon>
+    <ApplicationManifest>setup.manifest</ApplicationManifest>
+  </PropertyGroup>
+  <ItemGroup>
+    <ProjectReference Include="..\Swivurl.Core\Swivurl.Core.csproj" />
+  </ItemGroup>
+  <!-- build/publish.ps1 passes -p:PayloadZip=<zip of the published app>. -->
+  <ItemGroup Condition="'$(PayloadZip)' != ''">
+    <EmbeddedResource Include="$(PayloadZip)" LogicalName="payload.zip" />
+  </ItemGroup>
+</Project>

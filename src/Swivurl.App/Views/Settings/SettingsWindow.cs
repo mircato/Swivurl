@@ -7,6 +7,7 @@ using Swivurl.App.Interop;
 using Swivurl.App.Services;
 using Swivurl.App.Views;
 using Swivurl.Core.Diagnostics;
+using Swivurl.Core.Platform;
 using Windows.Graphics;
 using static Swivurl.App.Services.Strings;
 
@@ -107,6 +108,22 @@ internal sealed partial class SettingsWindow : Window
         bool capturing = Environment.GetEnvironmentVariable("SWIVURL_CAPTURE_SETTINGS") is { Length: > 0 };
         PlaceCentered(1040, capturing ? 1060 : 740);
         Activated += OnFirstActivated;
+        Activated += OnActivated;
+    }
+
+    private bool _wasDefault = DefaultBrowserCheck.IsSwivurlDefault();
+
+    /// <summary>Back from Windows Settings after "Set as default browser": update the General page.</summary>
+    private void OnActivated(object sender, WindowActivatedEventArgs e)
+    {
+        if (e.WindowActivationState == WindowActivationState.Deactivated)
+            return;
+        bool isDefault = DefaultBrowserCheck.IsSwivurlDefault();
+        if (isDefault == _wasDefault)
+            return;
+        _wasDefault = isDefault;
+        if (_current == "general")
+            Refresh();
     }
 
     /// <summary>Rebuilds everything, e.g. after the language changed.</summary>

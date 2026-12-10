@@ -3,7 +3,11 @@
     <ManagePackageVersionsCentrally>true</ManagePackageVersionsCentrally>
   </PropertyGroup>
   <ItemGroup>
-    <PackageVersion Include="Microsoft.WindowsAppSDK" Version="2.7.2" />
+    <!-- Only the Windows App SDK parts Swivurl uses. The Microsoft.WindowsAppSDK meta package would
+         also ship the AI, ML (onnxruntime, DirectML), Search and Widgets runtimes: ~70 MB unused. -->
+    <PackageVersion Include="Microsoft.WindowsAppSDK.WinUI" Version="2.7.2" />
+    <PackageVersion Include="Microsoft.WindowsAppSDK.DWrite" Version="2.7.2" />
+    <PackageVersion Include="Microsoft.WindowsAppSDK.Runtime" Version="2.7.2" />
     <PackageVersion Include="CommunityToolkit.Mvvm" Version="8.4.2" />
     <PackageVersion Include="CommunityToolkit.WinUI.Controls.SettingsControls" Version="8.3.261208" />
     <PackageVersion Include="xunit.v3" Version="4.0.4" />

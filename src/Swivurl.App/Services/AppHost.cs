@@ -62,6 +62,9 @@ public sealed class AppHost(DispatcherQueue dispatcher)
             case LaunchRequest.SettingsCommand:
                 OpenSettings();
                 return;
+            case LaunchRequest.ExitCommand:
+                Exit();
+                return;
         }
         _picker!.Present(request, Settings);
     }

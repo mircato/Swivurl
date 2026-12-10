@@ -33,5 +33,19 @@ public static class WindowAppearance
             root.ClearValue(Panel.BackgroundProperty);
         else
             root.Background = new SolidColorBrush(Colors.Transparent);
+
+        bool dark = appearance.Theme switch
+        {
+            ThemeMode.Dark => true,
+            ThemeMode.Light => false,
+            _ => Application.Current.RequestedTheme == ApplicationTheme.Dark,
+        };
+        Interop.WindowFrame.Apply(WinRT.Interop.WindowNative.GetWindowHandle(window), dark, appearance.Backdrop switch
+        {
+            BackdropKind.Mica => Interop.WindowFrame.Backdrop.Mica,
+            BackdropKind.MicaAlt => Interop.WindowFrame.Backdrop.MicaAlt,
+            BackdropKind.Acrylic => Interop.WindowFrame.Backdrop.Acrylic,
+            _ => Interop.WindowFrame.Backdrop.Solid,
+        });
     }
 }

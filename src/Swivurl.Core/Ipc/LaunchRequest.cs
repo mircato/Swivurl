@@ -12,9 +12,12 @@ public sealed class LaunchRequest
     public string? SuggestedBrowserId { get; set; }
     public bool SuggestedPrivate { get; set; }
 
-    /// <summary>Instead of a link: "settings" opens the settings window, "tray" starts quietly.</summary>
+    /// <summary>Instead of a link: "settings" opens the settings window, "tray" starts quietly, "exit" quits.</summary>
     public string? Command { get; set; }
 
     public const string SettingsCommand = "settings";
     public const string TrayCommand = "tray";
+
+    /// <summary>Sent by setup and uninstall so the app closes itself and releases its files.</summary>
+    public const string ExitCommand = "exit";
 }

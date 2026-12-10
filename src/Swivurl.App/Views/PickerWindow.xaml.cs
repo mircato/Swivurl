@@ -65,6 +65,9 @@ public sealed partial class PickerWindow : Window
         // Activation moves focus to the first focusable control, so the list is focused afterwards.
         Activated += (_, e) =>
         {
+            // Back from Windows Settings after "Set as default browser": show the new state.
+            if (e.WindowActivationState != WindowActivationState.Deactivated && ReadyPanel.Visibility == Visibility.Visible)
+                FillReady();
             if (e.WindowActivationState != WindowActivationState.Deactivated && _focusPending)
             {
                 _focusPending = false;

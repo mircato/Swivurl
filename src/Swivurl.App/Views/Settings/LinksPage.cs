@@ -35,6 +35,13 @@ internal static class LinksPage
         });
         page.Children.Add(cleaner);
 
+        page.Children.Add(Ui.Card(
+            T("Expand short links", "فك الروابط المختصرة"),
+            T("Looks up where bit.ly, t.co and similar links lead, so your rules see the real site. Only the shortening service is contacted; it adds up to 2 seconds when it is slow.",
+              "يعرف إلى أين تؤدي روابط bit.ly وt.co وأمثالها، لتطابق قواعدك الموقع الحقيقي. لا يتم الاتصال إلا بخدمة الاختصار، وقد يضيف حتى ثانيتين إذا كانت بطيئة."),
+            "",
+            Ui.Toggle(s.General.ExpandShortLinks, on => { s.General.ExpandShortLinks = on; w.Save(); })));
+
         // ---- Rewrite rules ----
         page.Children.Add(Ui.Section(T("Rewrite links", "إعادة كتابة الروابط")));
         page.Children.Add(Ui.Text(T(

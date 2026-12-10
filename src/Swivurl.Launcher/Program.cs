@@ -50,6 +50,8 @@ internal static partial class Program
                 case "--unregister":
                     BrowserRegistration.Unregister();
                     return 0;
+                case "--uninstall":
+                    return Uninstall(quiet: args.Contains("--quiet", StringComparer.OrdinalIgnoreCase));
             }
         }
 
@@ -58,6 +60,14 @@ internal static partial class Program
         string? source = url is null ? null : SourceAppDetector.Detect();
 
         var settings = SettingsStore.Default.Load();
+        string? original = url;
+        if (settings.General.ExpandShortLinks && ShortLinkExpander.IsShortLink(url))
+        {
+            using var expander = new ShortLinkExpander();
+            url = expander.ExpandAsync(url!, TimeSpan.FromSeconds(2)).GetAwaiter().GetResult();
+            Log.Info(url == original ? "Short link left as is" : "Short link expanded");
+        }
+
         var plan = RoutePlanner.Plan(url, RouteContext.Create(source, settings.General.WeekendDays), settings);
         Log.Info($"Link from {source ?? "unknown"}: {plan.Action} ({string.Join(" | ", plan.Trace ?? [])})");
 
@@ -68,7 +78,7 @@ internal static partial class Program
         var request = new LaunchRequest
         {
             Url = string.IsNullOrEmpty(plan.Url) ? null : plan.Url,
-            OriginalUrl = plan.OriginalUrl,
+            OriginalUrl = original,
             SourceApp = source,
             SuggestedBrowserId = plan.Browser?.Id,
             SuggestedPrivate = plan.OpenPrivate,
@@ -82,6 +92,32 @@ internal static partial class Program
             return 0;
 
         return OpenFallback(plan, settings, executor, source) ? 0 : 1;
+    }
+
+    /// <summary>Started from Settings → Apps → Installed apps (the uninstall entry points here).</summary>
+    private static int Uninstall(bool quiet)
+    {
+        var installer = Installer.ForCurrentUser();
+        if (!quiet && !NativeDialog.Confirm(NativeDialog.T(
+                "Uninstall Swivurl?\n\nLinks will open in another browser again. Your settings are kept, in case you reinstall.",
+                "هل تريد إلغاء تثبيت Swivurl؟\n\nستُفتح الروابط في متصفح آخر مرة أخرى. ستبقى إعداداتك في حال أعدت التثبيت.")))
+            return 1;
+
+        Log.Info("Uninstalling");
+        installer.StopRunningCopies(TimeSpan.FromSeconds(5));
+        if (!AppPaths.IsRedirected)
+        {
+            BrowserRegistration.Unregister();
+            StartupRegistration.ForCurrentUser().Set(false, installer.AppPath);
+        }
+        installer.RemoveEntries();
+        installer.ScheduleFolderRemoval();
+
+        if (!quiet)
+            NativeDialog.Info(NativeDialog.T(
+                "Swivurl was uninstalled. Choose another default browser in Windows Settings if it asks.",
+                "تم إلغاء تثبيت Swivurl. اختر متصفحًا افتراضيًا آخر من إعدادات Windows إذا طُلب منك."));
+        return 0;
     }
 
     private static bool TryStartApp(LaunchRequest request)

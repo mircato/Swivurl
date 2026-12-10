@@ -1,0 +1,107 @@
+using System.Net;
+using Swivurl.Core.Routing;
+
+namespace Swivurl.Core.Tests;
+
+public class ShortLinkExpanderTests
+{
+    /// <summary>Answers from a fixed table and records every request, so no test touches the network.</summary>
+    private sealed class FakeHandler(Func<HttpRequestMessage, HttpResponseMessage> respond) : HttpMessageHandler
+    {
+        public List<string> Requests { get; } = [];
+
+        protected override Task<HttpResponseMessage> SendAsync(HttpRequestMessage request, CancellationToken cancellationToken)
+        {
+            Requests.Add($"{request.Method} {request.RequestUri}");
+            return Task.FromResult(respond(request));
+        }
+    }
+
+    private static HttpResponseMessage Redirect(string to) => new(HttpStatusCode.MovedPermanently) { Headers = { Location = new Uri(to, UriKind.RelativeOrAbsolute) } };
+    private static readonly TimeSpan Timeout = TimeSpan.FromSeconds(5);
+
+    [Theory]
+    [InlineData("https://bit.ly/abc", true)]
+    [InlineData("http://www.t.co/x", true)]
+    [InlineData("https://github.com/x", false)]
+    [InlineData("https://notbit.ly/x", false)]
+    [InlineData("mailto:a@bit.ly", false)]
+    public void Recognizes_shorteners_only(string url, bool expected) => Assert.Equal(expected, ShortLinkExpander.IsShortLink(url));
+
+    [Fact]
+    public async Task Follows_a_chain_of_shorteners_and_stops_at_the_real_site()
+    {
+        var handler = new FakeHandler(r => r.RequestUri!.Host switch
+        {
+            "t.co" => Redirect("https://bit.ly/next"),
+            "bit.ly" => Redirect("https://github.com/dotnet/runtime?x=1"),
+            _ => throw new InvalidOperationException("the real site must not be contacted"),
+        });
+        using var expander = new ShortLinkExpander(handler);
+
+        string result = await expander.ExpandAsync("https://t.co/abc", Timeout, TestContext.Current.CancellationToken);
+
+        Assert.Equal("https://github.com/dotnet/runtime?x=1", result);
+        Assert.Equal(["HEAD https://t.co/abc", "HEAD https://bit.ly/next"], handler.Requests);
+    }
+
+    [Fact]
+    public async Task Falls_back_to_GET_when_HEAD_is_refused()
+    {
+        var handler = new FakeHandler(r => r.Method == HttpMethod.Head ? new HttpResponseMessage(HttpStatusCode.MethodNotAllowed) : Redirect("https://example.com/"));
+        using var expander = new ShortLinkExpander(handler);
+        Assert.Equal("https://example.com/", await expander.ExpandAsync("https://bit.ly/a", Timeout, TestContext.Current.CancellationToken));
+    }
+
+    [Theory]
+    [InlineData("file:///C:/Windows/System32/calc.exe")]
+    [InlineData("ms-settings:privacy")]
+    public async Task Refuses_non_web_targets(string target)
+    {
+        using var expander = new ShortLinkExpander(new FakeHandler(_ => Redirect(target)));
+        Assert.Equal("https://bit.ly/a", await expander.ExpandAsync("https://bit.ly/a", Timeout, TestContext.Current.CancellationToken));
+    }
+
+    [Fact]
+    public async Task Relative_redirects_resolve_against_the_shortener()
+    {
+        var handler = new FakeHandler(r => r.RequestUri!.AbsolutePath == "/a" ? Redirect("/b") : Redirect("https://example.com/final"));
+        using var expander = new ShortLinkExpander(handler);
+        Assert.Equal("https://example.com/final", await expander.ExpandAsync("https://bit.ly/a", Timeout, TestContext.Current.CancellationToken));
+    }
+
+    [Fact]
+    public async Task Errors_loops_and_slowness_return_the_link_unchanged()
+    {
+        using var failing = new ShortLinkExpander(new FakeHandler(_ => throw new HttpRequestException("offline")));
+        Assert.Equal("https://bit.ly/a", await failing.ExpandAsync("https://bit.ly/a", Timeout, TestContext.Current.CancellationToken));
+
+        var loop = new FakeHandler(_ => Redirect("https://bit.ly/a"));
+        using var looping = new ShortLinkExpander(loop);
+        Assert.Equal("https://bit.ly/a", await looping.ExpandAsync("https://bit.ly/a", Timeout, TestContext.Current.CancellationToken));
+        Assert.Equal(ShortLinkExpander.MaxHops, loop.Requests.Count);
+
+        using var slow = new ShortLinkExpander(new SlowHandler());
+        var started = DateTime.UtcNow;
+        Assert.Equal("https://bit.ly/a", await slow.ExpandAsync("https://bit.ly/a", TimeSpan.FromMilliseconds(200), TestContext.Current.CancellationToken));
+        Assert.True(DateTime.UtcNow - started < TimeSpan.FromSeconds(3));
+    }
+
+    [Fact]
+    public async Task Other_links_are_not_contacted()
+    {
+        var handler = new FakeHandler(_ => throw new InvalidOperationException());
+        using var expander = new ShortLinkExpander(handler);
+        Assert.Equal("https://github.com/", await expander.ExpandAsync("https://github.com/", Timeout, TestContext.Current.CancellationToken));
+        Assert.Empty(handler.Requests);
+    }
+
+    private sealed class SlowHandler : HttpMessageHandler
+    {
+        protected override async Task<HttpResponseMessage> SendAsync(HttpRequestMessage request, CancellationToken cancellationToken)
+        {
+            await Task.Delay(TimeSpan.FromSeconds(30), cancellationToken);
+            return new HttpResponseMessage(HttpStatusCode.OK);
+        }
+    }
+}

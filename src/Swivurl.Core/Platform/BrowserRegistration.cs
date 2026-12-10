@@ -1,3 +1,4 @@
+using System.Runtime.InteropServices;
 using Microsoft.Win32;
 
 namespace Swivurl.Core.Platform;
@@ -80,17 +81,35 @@ public static class BrowserRegistration
         NativeMethods.SHChangeNotify(NativeMethods.SHCNE_ASSOCCHANGED, NativeMethods.SHCNF_IDLIST, 0, 0);
 }
 
-public static class DefaultBrowserCheck
+public static partial class DefaultBrowserCheck
 {
     /// <summary>True when the user picked Swivurl for https links in Settings › Default apps.</summary>
-    public static bool IsSwivurlDefault()
+    public static bool IsSwivurlDefault() =>
+        string.Equals(CurrentHttpsProgId(), "SwivurlURL", StringComparison.OrdinalIgnoreCase);
+
+    /// <summary>
+    /// Asks the shell which handler https uses now. Windows has moved where it stores this
+    /// (UserChoice, then UserChoiceLatest with a ProgId subkey on newer builds), so the registry is
+    /// only read when the shell call fails.
+    /// </summary>
+    public static string? CurrentHttpsProgId()
     {
-        foreach (var leaf in new[] { "UserChoiceLatest", "UserChoice" })
+        const uint ASSOCF_IS_PROTOCOL = 0x1000, ASSOCSTR_PROGID = 20;
+        var buffer = new char[256];
+        uint length = (uint)buffer.Length;
+        if (AssocQueryStringW(ASSOCF_IS_PROTOCOL, ASSOCSTR_PROGID, "https", null, buffer, ref length) == 0 && length > 1)
+            return new string(buffer, 0, (int)length - 1);
+
+        const string root = @"Software\Microsoft\Windows\Shell\Associations\UrlAssociations\https\";
+        foreach (var path in new[] { root + @"UserChoiceLatest\ProgId", root + "UserChoiceLatest", root + "UserChoice" })
         {
-            using var key = Registry.CurrentUser.OpenSubKey($@"Software\Microsoft\Windows\Shell\Associations\UrlAssociations\https\{leaf}");
-            if (key?.GetValue("ProgId") is string progId)
-                return progId.Equals("SwivurlURL", StringComparison.OrdinalIgnoreCase);
+            using var key = Registry.CurrentUser.OpenSubKey(path);
+            if (key?.GetValue("ProgId") is string progId && progId.Length > 0)
+                return progId;
         }
-        return false;
+        return null;
     }
+
+    [LibraryImport("shlwapi.dll", StringMarshalling = StringMarshalling.Utf16)]
+    private static partial int AssocQueryStringW(uint flags, uint str, string assoc, string? extra, [Out] char[] output, ref uint length);
 }
