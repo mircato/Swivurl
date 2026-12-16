@@ -165,7 +165,7 @@ Coming from BrowserPicker? Swivurl imports its settings.
 </td>
 <td align="center">
 <img src="docs/images/picker-ar.png" alt="The picker in Arabic" width="70%">
-<br><b>بالعربي</b>, right to left
+<br><b>Arabic</b>, right to left
 </td>
 </tr>
 </table>
