@@ -139,10 +139,12 @@ def render(svg: Path, out: Path) -> Image.Image:
 
 
 def load_raster(src: Path, out: Path) -> Image.Image:
-    """Cut the blue rounded square out of a generated picture and give it clean corners.
+    """Cut the rounded square out of a generated picture and give it clean corners.
 
-    The bounding box is taken from pixels of the solid blue background only, which leaves
-    out the soft edge the generator drew; the corners are then cut again with a sharp mask.
+    The picture sits on white, so the bounding box is taken from pixels that are clearly
+    not white (any channel below 215, which JPEG noise around white never reaches); the
+    soft edge the generator drew is trimmed by the inset, and the corners are cut again
+    with a sharp mask.
     """
     im = Image.open(src).convert("RGB")
     px, (w, h) = im.load(), im.size
@@ -150,7 +152,7 @@ def load_raster(src: Path, out: Path) -> Image.Image:
     for y in range(0, h, 2):
         for x in range(0, w, 2):
             r, g, b = px[x, y]
-            if b > 180 and r < 70 and g < 110:
+            if min(r, g, b) < 215:
                 xs.append(x); ys.append(y)
     inset = 3
     box = (min(xs) + inset, min(ys) + inset, max(xs) - inset, max(ys) - inset)
