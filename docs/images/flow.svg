@@ -1,5 +1,6 @@
 <svg xmlns="http://www.w3.org/2000/svg" viewBox="0 0 920 360" width="920" height="360" font-family="Segoe UI Variable, Segoe UI, system-ui, -apple-system, sans-serif">
 <rect width="920" height="360" rx="22" fill="#E8D9B5"/>
+<clipPath id="card"><rect width="920" height="360" rx="22"/></clipPath><g clip-path="url(#card)">
 <path d="M0 14 C276 14 368 2 460 2 S644 14 920 14" stroke="#DDCBA0" stroke-width="9" fill="none"/>
 <path d="M0 40 C276 40 368 28 460 28 S644 40 920 40" stroke="#DDCBA0" stroke-width="9" fill="none"/>
 <path d="M0 66 C276 66 368 54 460 54 S644 66 920 66" stroke="#DDCBA0" stroke-width="9" fill="none"/>
@@ -14,6 +15,7 @@
 <path d="M0 300 C276 300 368 312 460 312 S644 300 920 300" stroke="#DDCBA0" stroke-width="9" fill="none"/>
 <path d="M0 326 C276 326 368 338 460 338 S644 326 920 326" stroke="#DDCBA0" stroke-width="9" fill="none"/>
 <path d="M0 352 C276 352 368 364 460 364 S644 352 920 352" stroke="#DDCBA0" stroke-width="9" fill="none"/>
+</g>
 <text x="40" y="44" font-size="15" font-weight="600" fill="#5a5040" letter-spacing="1">A LINK IS CLICKED IN…</text>
 <text x="880" y="44" font-size="15" font-weight="600" fill="#5a5040" letter-spacing="1" text-anchor="end">…AND OPENS IN</text>
 <path d="M232 90 C330 90 330 180 390 180 L530 180 C590 180 590 90 688 90" stroke="#1E1E1E" stroke-opacity="0.12" stroke-width="2" fill="none"/>

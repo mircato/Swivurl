@@ -61,11 +61,33 @@ internal static class AboutPage
         return page;
     }
 
+    /// <summary>
+    /// Redraws only the update status card of the open About page. The host calls this after a check, so
+    /// the rest of the page (the automatic-check toggle among it) is not rebuilt and does not flicker.
+    /// Null when the About page is not showing.
+    /// </summary>
+    public static Action? RedrawUpdateStatus { get; private set; }
+
     private static void AddUpdates(SettingsWindow w, StackPanel page)
     {
-        var host = w.Host;
         page.Children.Add(Ui.Section(T("Updates", "التحديثات")));
+        var slot = new ContentControl { HorizontalContentAlignment = HorizontalAlignment.Stretch };
+        void Redraw() => slot.Content = UpdateStatus(w);
+        Redraw();
+        RedrawUpdateStatus = Redraw;
+        slot.Unloaded += (_, _) => { if (RedrawUpdateStatus == Redraw) RedrawUpdateStatus = null; };
+        page.Children.Add(slot);
 
+        page.Children.Add(Ui.Card(
+            T("Check for updates automatically", "البحث عن تحديثات تلقائيًا"),
+            T("Once a day. Only the release page is contacted; updates are installed when you choose.", "مرة يوميًا. يتصل بصفحة الإصدارات فقط، ولا يُثبَّت أي تحديث إلا عندما تختار."),
+            "\uE823",
+            Ui.Toggle(w.Settings.General.CheckForUpdates, on => { w.Settings.General.CheckForUpdates = on; w.Save(); })));
+    }
+
+    private static UIElement UpdateStatus(SettingsWindow w)
+    {
+        var host = w.Host;
         if (host.AvailableUpdate is { } update)
         {
             var progress = new ProgressBar { Width = 160, Maximum = 1, Visibility = Visibility.Collapsed, VerticalAlignment = VerticalAlignment.Center };
@@ -93,10 +115,10 @@ internal static class AboutPage
                 actions.Children.Add(new HyperlinkButton { Content = T("What's new", "ما الجديد"), NavigateUri = page_ });
             actions.Children.Add(install);
 
-            page.Children.Add(Ui.Card(
+            return Ui.Card(
                 T($"Version {update.Version} is available", $"الإصدار {update.Version} متاح"),
                 T("Swivurl closes for a moment while it updates. Your settings and rules are kept.", "سيُغلق Swivurl لحظات أثناء التحديث. تبقى إعداداتك وقواعدك."),
-                "\uE896", actions));
+                "\uE896", actions);
         }
         else
         {
@@ -104,28 +126,33 @@ internal static class AboutPage
                 ? T($"You have the latest version. Last checked {at.ToString("t", Strings.Culture)}.", $"لديك أحدث إصدار. آخر فحص {at.ToString("t", Strings.Culture)}.")
                 : T("Not checked yet.", "لم يتم الفحص بعد.");
             Button? check = null;
+            var ring = new ProgressRing { Width = 16, Height = 16, IsActive = false, Visibility = Visibility.Collapsed };
             check = Ui.Button(T("Check now", "افحص الآن"), async () =>
             {
                 check!.IsEnabled = false;
+                ring.IsActive = true;
+                ring.Visibility = Visibility.Visible;
                 try
                 {
-                    await host.CheckForUpdatesAsync(); // the host redraws this page with the result
+                    // A check often takes a fraction of a second; keep "Checking" up long enough to be seen.
+                    var minimum = Task.Delay(700);
+                    await host.CheckForUpdatesAsync(redraw: false);
+                    await minimum;
+                    RedrawUpdateStatus?.Invoke();
                 }
                 catch (Exception ex) when (ex is HttpRequestException or OperationCanceledException or System.Text.Json.JsonException)
                 {
                     Log.Warn($"Update check failed: {ex.Message}");
                     w.Notify(T($"Could not check for updates: {ex.Message}", $"تعذر البحث عن تحديثات: {ex.Message}"), InfoBarSeverity.Error);
                     check.IsEnabled = true;
+                    ring.IsActive = false;
+                    ring.Visibility = Visibility.Collapsed;
                 }
             });
-            page.Children.Add(Ui.Card(T("Swivurl is up to date", "Swivurl محدَّث"), status, "\uE895", check));
+            var actions = Ui.Row(ring, check);
+            actions.Spacing = 10;
+            return Ui.Card(T("Swivurl is up to date", "Swivurl محدَّث"), status, "\uE895", actions);
         }
-
-        page.Children.Add(Ui.Card(
-            T("Check for updates automatically", "البحث عن تحديثات تلقائيًا"),
-            T("Once a day. Only the release page is contacted; updates are installed when you choose.", "مرة يوميًا. يتصل بصفحة الإصدارات فقط، ولا يُثبَّت أي تحديث إلا عندما تختار."),
-            "\uE823",
-            Ui.Toggle(w.Settings.General.CheckForUpdates, on => { w.Settings.General.CheckForUpdates = on; w.Save(); })));
     }
 
     private static void OpenFolder(string path)

@@ -179,11 +179,13 @@ def flow_svg(path: Path) -> None:
     o = []
     o.append(f'<svg xmlns="http://www.w3.org/2000/svg" viewBox="0 0 {W} {H}" width="{W}" height="{H}" {font}>')
     o.append(f'<rect width="{W}" height="{H}" rx="22" fill="#E8D9B5"/>')
-    # faint stripes, like the banner
+    # faint stripes, like the banner, clipped to the card so none pokes past its rounded corners
+    o.append(f'<clipPath id="card"><rect width="{W}" height="{H}" rx="22"/></clipPath><g clip-path="url(#card)">')
     for i in range(14):
         y = 14 + i * 26
         o.append(f'<path d="M0 {y} C{W*0.3:.0f} {y} {W*0.4:.0f} {y + (12 if y > hy else -12)} {W/2:.0f} {y + (12 if y > hy else -12)} '
                  f'S{W*0.7:.0f} {y} {W} {y}" stroke="#DDCBA0" stroke-width="9" fill="none"/>')
+    o.append('</g>')
     o.append(f'<text x="40" y="44" font-size="15" font-weight="600" fill="#5a5040" letter-spacing="1">A LINK IS CLICKED IN…</text>')
     o.append(f'<text x="{W-40}" y="44" font-size="15" font-weight="600" fill="#5a5040" letter-spacing="1" text-anchor="end">…AND OPENS IN</text>')
 

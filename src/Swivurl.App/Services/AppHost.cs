@@ -281,16 +281,17 @@ public sealed class AppHost(DispatcherQueue dispatcher)
 
     /// <summary>
     /// Looks for a newer release. A background check logs failures; one the user asked for throws them,
-    /// so the page can say what went wrong.
+    /// so the page can say what went wrong. <paramref name="redraw"/> false leaves redrawing the About page
+    /// to the caller (its Check now button redraws once its "Checking" state has shown).
     /// </summary>
-    public async Task<UpdateInfo?> CheckForUpdatesAsync(bool background = false)
+    public async Task<UpdateInfo?> CheckForUpdatesAsync(bool background = false, bool redraw = true)
     {
         using var checker = new UpdateChecker(CurrentVersion);
         try
         {
             var found = await checker.CheckAsync(_shutdown.Token).ConfigureAwait(false);
             Log.Info(found is null ? "Update check: up to date" : $"Update check: {found.Version} is available");
-            RunOnUi(() => SetUpdate(found, announce: background));
+            RunOnUi(() => SetUpdate(found, announce: background, redraw));
             return found;
         }
         catch (Exception ex) when (background && ex is HttpRequestException or OperationCanceledException or System.Text.Json.JsonException)
@@ -300,7 +301,7 @@ public sealed class AppHost(DispatcherQueue dispatcher)
         }
     }
 
-    private void SetUpdate(UpdateInfo? update, bool announce)
+    private void SetUpdate(UpdateInfo? update, bool announce, bool redraw = true)
     {
         LastUpdateCheck = DateTime.Now;
         bool isNew = update is not null && update.Version != AvailableUpdate?.Version;
@@ -311,8 +312,9 @@ public sealed class AppHost(DispatcherQueue dispatcher)
             if (isNew && announce)
                 _tray.ShowBalloon(Strings.UpdateBalloonTitle(update!.Version), Strings.UpdateBalloonText);
         }
-        if (_settingsWindow?.CurrentPage == "about")
-            _settingsWindow.Refresh();
+        // Only the status card: rebuilding the page would replay the toggles' switch-on animation.
+        if (redraw && _settingsWindow?.CurrentPage == "about")
+            Preferences.AboutPage.RedrawUpdateStatus?.Invoke();
     }
 
     /// <summary>Downloads the setup, starts it in update mode and exits; the setup starts Swivurl again.</summary>
