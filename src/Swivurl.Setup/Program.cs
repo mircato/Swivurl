@@ -9,7 +9,8 @@ namespace Swivurl.Setup;
 /// <summary>
 /// SwivurlSetup.exe: one file with the published app embedded as a zip. Installs for the current user
 /// only (no administrator prompt), upgrades in place, and starts Swivurl when done.
-///   SwivurlSetup.exe            ask, install, start
+///   SwivurlSetup.exe            the setup window (Swivurl's own WinUI, unpacked to a temporary folder);
+///                               the old message-box flow if that window cannot start
 ///   SwivurlSetup.exe --quiet    install without any dialog (for winget and scripts)
 ///   SwivurlSetup.exe --update   started by Swivurl's updater: no question, errors are shown, and
 ///                               Swivurl is started again (with its settings open) either way
@@ -29,6 +30,10 @@ internal static class Program
             if (!quiet) Error("This setup was built without the program files.");
             return 2;
         }
+
+        if (!quiet && !update && RunSetupWindow(payload) is { } windowResult)
+            return windowResult;
+        payload.Position = 0;
 
         var installer = Installer.ForCurrentUser();
         bool upgrade = installer.IsInstalled;
@@ -64,6 +69,43 @@ internal static class Program
         if (!quiet)
             StartApp(installer, update ? "--settings about" : "");
         return 0;
+    }
+
+    /// <summary>
+    /// Unpacks the program to a temporary folder and runs its setup window from there. Returns the window's
+    /// result (installed, cancelled, failed), or null if the window could not run, so the caller falls back.
+    /// </summary>
+    private static int? RunSetupWindow(Stream payload)
+    {
+        string temp = Path.Combine(Path.GetTempPath(), "SwivurlSetup-" + Guid.NewGuid().ToString("N")[..8]);
+        try
+        {
+            System.IO.Compression.ZipFile.ExtractToDirectory(payload, temp);
+            using var process = Process.Start(new ProcessStartInfo(Path.Combine(temp, Installer.AppExe), "--setup")
+            {
+                UseShellExecute = false,
+                WorkingDirectory = temp,
+            });
+            if (process is null)
+                return null;
+            process.WaitForExit();
+            int code = process.ExitCode;
+            Log.Info($"Setup window exited with {code}");
+            return code is 0 or 1 or 3 ? code : null; // anything else is a crash: use the dialogs instead
+        }
+        catch (Exception ex) when (ex is IOException or UnauthorizedAccessException or InvalidDataException or System.ComponentModel.Win32Exception)
+        {
+            Log.Error("Setup window could not start", ex);
+            return null;
+        }
+        finally
+        {
+            for (int i = 0; i < 20 && Directory.Exists(temp); i++)
+            {
+                try { Directory.Delete(temp, recursive: true); }
+                catch (Exception ex) when (ex is IOException or UnauthorizedAccessException) { Thread.Sleep(250); }
+            }
+        }
     }
 
     private static void StartApp(Installer installer, string arguments)

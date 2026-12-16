@@ -29,5 +29,6 @@
   </ItemGroup>
   <ItemGroup>
     <Content Include="Assets\Swivurl.ico" CopyToOutputDirectory="PreserveNewest" />
+    <Content Include="Assets\Logo.png" CopyToOutputDirectory="PreserveNewest" />
   </ItemGroup>
 </Project>

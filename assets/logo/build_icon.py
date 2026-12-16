@@ -196,6 +196,10 @@ def main() -> None:
     for t in TARGETS:
         t.write_bytes(data)
         print(f"wrote {t} ({len(data)} bytes)")
+    # The setup window shows the logo large; an .ico tops out at 256 px and draws blurry when scaled.
+    logo = ROOT / "src/Swivurl.App/Assets/Logo.png"
+    full.resize((256, 256), Image.LANCZOS).save(logo, optimize=True)
+    print(f"wrote {logo}")
     # Preview strip of every size, for checking by eye.
     strip = Image.new("RGBA", (sum(SMALL + LARGE) + 10 * 11, 266), (243, 243, 243, 255))
     x = 10

@@ -8,12 +8,12 @@ namespace Swivurl.Core.Platform;
 /// <summary>
 /// Per-user install: no administrator rights, nothing outside the user's profile and HKCU.
 ///   files      %LOCALAPPDATA%\Programs\Swivurl
-///   shortcut   Start menu\Programs\Swivurl.lnk
+///   shortcut   Start menu\Programs\Swivurl.lnk (and, if chosen, Desktop\Swivurl.lnk)
 ///   uninstall  HKCU\...\Uninstall\Swivurl  (Settings → Apps → Installed apps)
 /// Settings and history live elsewhere (%APPDATA%\Swivurl, %LOCALAPPDATA%\Swivurl) and survive
 /// uninstalling and reinstalling.
 /// </summary>
-public sealed class Installer(string installDir, string startMenuDir, RegistryKey registryRoot)
+public sealed class Installer(string installDir, string startMenuDir, RegistryKey registryRoot, string? desktopDir = null)
 {
     public const string UninstallKeyPath = @"Software\Microsoft\Windows\CurrentVersion\Uninstall\Swivurl";
     public const string AppExe = "Swivurl.App.exe";
@@ -29,15 +29,28 @@ public sealed class Installer(string installDir, string startMenuDir, RegistryKe
     public static Installer ForCurrentUser() => Storage.AppPaths.IsRedirected
         ? new(Path.Combine(Storage.AppPaths.LocalDir, "Programs", "Swivurl"),
               Path.Combine(Storage.AppPaths.LocalDir, "StartMenu"),
-              Registry.CurrentUser.CreateSubKey(SandboxRegistryPath))
+              Registry.CurrentUser.CreateSubKey(SandboxRegistryPath),
+              Path.Combine(Storage.AppPaths.LocalDir, "Desktop"))
         : new(Path.Combine(Environment.GetFolderPath(Environment.SpecialFolder.LocalApplicationData), "Programs", "Swivurl"),
               Environment.GetFolderPath(Environment.SpecialFolder.Programs),
-              Registry.CurrentUser);
+              Registry.CurrentUser,
+              Environment.GetFolderPath(Environment.SpecialFolder.DesktopDirectory));
 
     public string InstallDir => installDir;
     public string AppPath => Path.Combine(installDir, AppExe);
     public string LauncherPath => Path.Combine(installDir, LauncherExe);
     public string ShortcutPath => Path.Combine(startMenuDir, "Swivurl.lnk");
+    public string? DesktopShortcutPath => desktopDir is null ? null : Path.Combine(desktopDir, "Swivurl.lnk");
+
+    /// <summary>The version in the uninstall entry, or null when Swivurl is not installed.</summary>
+    public string? InstalledVersion
+    {
+        get
+        {
+            using var key = registryRoot.OpenSubKey(UninstallKeyPath);
+            return key?.GetValue("DisplayVersion") as string;
+        }
+    }
 
     public bool IsInstalled
     {
@@ -54,25 +67,100 @@ public sealed class Installer(string installDir, string startMenuDir, RegistryKe
     /// </summary>
     public void InstallFiles(Stream payloadZip)
     {
+        string staging = NewStaging();
+        ZipFile.ExtractToDirectory(payloadZip, staging);
+        Commit(staging);
+    }
+
+    /// <summary>
+    /// Same as <see cref="InstallFiles(Stream)"/> from an unpacked copy of the program (the setup window runs
+    /// from one), reporting progress from 0 to 1 by bytes copied.
+    /// </summary>
+    public void InstallFiles(string sourceDir, IProgress<double>? progress = null)
+    {
+        string staging = NewStaging();
+        var files = new DirectoryInfo(sourceDir).GetFiles("*", SearchOption.AllDirectories);
+        long total = Math.Max(1, files.Sum(f => f.Length)), done = 0;
+        foreach (var file in files)
+        {
+            string target = Path.Combine(staging, Path.GetRelativePath(sourceDir, file.FullName));
+            Directory.CreateDirectory(Path.GetDirectoryName(target)!);
+            file.CopyTo(target);
+            done += file.Length;
+            progress?.Report((double)done / total);
+        }
+        Commit(staging);
+    }
+
+    private string NewStaging()
+    {
         string staging = installDir.TrimEnd('\\') + ".new";
         if (Directory.Exists(staging))
             Directory.Delete(staging, recursive: true);
-        ZipFile.ExtractToDirectory(payloadZip, staging);
+        Directory.CreateDirectory(staging);
+        return staging;
+    }
 
+    private void Commit(string staging)
+    {
         if (!File.Exists(Path.Combine(staging, AppExe)) || !File.Exists(Path.Combine(staging, LauncherExe)))
         {
             Directory.Delete(staging, recursive: true);
             throw new InvalidDataException("The installer is damaged: the program files are missing from it.");
         }
 
-        if (Directory.Exists(installDir))
-            DeleteWithRetry(installDir);
+        // Move the old copy aside rather than deleting it in place: Windows refuses to rename a folder while a
+        // program in it runs, so a copy that could not be stopped fails the install before anything changes.
+        // Deleting in place would remove the files that are not locked and leave a broken install.
+        string old = installDir.TrimEnd('\\') + ".old";
+        if (Directory.Exists(old))
+            DeleteWithRetry(old);
+        bool hadOld = Directory.Exists(installDir);
+        if (hadOld)
+        {
+            try { MoveWithRetry(installDir, old); }
+            catch
+            {
+                Directory.Delete(staging, recursive: true);
+                throw;
+            }
+        }
         Directory.CreateDirectory(Path.GetDirectoryName(installDir)!);
         Directory.Move(staging, installDir);
+        if (hadOld)
+        {
+            try { DeleteWithRetry(old); }
+            catch (Exception ex) when (ex is IOException or UnauthorizedAccessException) { Log.Warn($"Could not remove the previous copy: {ex.Message}"); }
+        }
+    }
+
+    private static void MoveWithRetry(string from, string to)
+    {
+        for (int attempt = 1; ; attempt++)
+        {
+            try
+            {
+                Directory.Move(from, to);
+                return;
+            }
+            catch (Exception ex) when ((ex is IOException or UnauthorizedAccessException) && attempt < 10)
+            {
+                Thread.Sleep(300); // a process that was just stopped may still hold a file for a moment
+            }
+        }
     }
 
     public void CreateShortcut() =>
         ShellLink.Create(ShortcutPath, AppPath, description: "Choose which browser opens each link");
+
+    public void CreateDesktopShortcut()
+    {
+        if (DesktopShortcutPath is { } path)
+        {
+            Directory.CreateDirectory(Path.GetDirectoryName(path)!);
+            ShellLink.Create(path, AppPath, description: "Choose which browser opens each link");
+        }
+    }
 
     public void WriteUninstallEntry(string version)
     {
@@ -93,8 +181,11 @@ public sealed class Installer(string installDir, string startMenuDir, RegistryKe
     /// <summary>Removes the shortcut and the uninstall entry. Program files are removed by <see cref="ScheduleFolderRemoval"/>.</summary>
     public void RemoveEntries()
     {
-        try { if (File.Exists(ShortcutPath)) File.Delete(ShortcutPath); }
-        catch (IOException ex) { Log.Warn($"Could not remove the shortcut: {ex.Message}"); }
+        foreach (var shortcut in new[] { ShortcutPath, DesktopShortcutPath })
+        {
+            try { if (shortcut is not null && File.Exists(shortcut)) File.Delete(shortcut); }
+            catch (IOException ex) { Log.Warn($"Could not remove the shortcut {shortcut}: {ex.Message}"); }
+        }
         registryRoot.DeleteSubKeyTree(UninstallKeyPath, throwOnMissingSubKey: false);
     }
 
@@ -132,7 +223,7 @@ public sealed class Installer(string installDir, string startMenuDir, RegistryKe
                     try
                     {
                         string? path = process.MainModule?.FileName;
-                        if (path is null || !path.StartsWith(installDir.TrimEnd('\\') + "\\", StringComparison.OrdinalIgnoreCase))
+                        if (path is null || !Path.GetFullPath(path).StartsWith(Path.GetFullPath(installDir).TrimEnd('\\') + "\\", StringComparison.OrdinalIgnoreCase))
                             continue;
                         if (!process.WaitForExit(wait))
                             process.Kill();

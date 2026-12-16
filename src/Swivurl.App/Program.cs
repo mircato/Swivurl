@@ -10,6 +10,9 @@ public static class Program
     [STAThread]
     private static int Main(string[] args)
     {
+        if (args is ["--setup", ..])
+            return RunSetup();
+
         Log.Component = "app";
         var request = StartupArgs.Parse(args);
 
@@ -35,6 +38,22 @@ public static class Program
             _ = new App(request);
         });
         return 0;
+    }
+
+    /// <summary>
+    /// The installer's window, started by SwivurlSetup.exe from a temporary copy of the program. It runs
+    /// alongside an installed Swivurl (which it closes before copying), so it skips the single-instance check.
+    /// </summary>
+    private static int RunSetup()
+    {
+        Log.Component = "setup";
+        WinRT.ComWrappersSupport.InitializeComWrappers();
+        Application.Start(p =>
+        {
+            SynchronizationContext.SetSynchronizationContext(new DispatcherQueueSynchronizationContext(DispatcherQueue.GetForCurrentThread()));
+            _ = new App(new LaunchRequest(), setupMode: true);
+        });
+        return Views.SetupWindow.Result;
     }
 }
 
