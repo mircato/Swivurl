@@ -1,0 +1,43 @@
+<svg xmlns="http://www.w3.org/2000/svg" viewBox="0 0 256 256">
+  <defs>
+    <clipPath id="bird">
+      <ellipse cx="132" cy="94" rx="32" ry="24" transform="rotate(-18 132 94)"/>
+      <circle cx="154" cy="66" r="19"/>
+    </clipPath>
+  </defs>
+  <rect width="256" height="256" rx="56" fill="#2151DC"/>
+
+  <!-- base and post -->
+  <rect x="94" y="200" width="68" height="14" rx="4" fill="#FCBE26"/>
+  <rect x="110" y="190" width="36" height="12" rx="4" fill="#FA7315"/>
+  <rect x="122" y="140" width="12" height="54" fill="#FCBE26"/>
+
+  <!-- compass bar -->
+  <rect x="92" y="169" width="72" height="6" rx="3" fill="#FFFFFF"/>
+  <circle cx="92" cy="172" r="10" fill="#FA7315"/>
+  <circle cx="164" cy="172" r="10" fill="#FA7315"/>
+
+  <!-- arrow: yellow upper half, orange lower half -->
+  <rect x="80" y="125" width="116" height="7" fill="#FCBE26"/>
+  <rect x="80" y="132" width="116" height="7" fill="#FA7315"/>
+  <path d="M52 110 H84 L100 132 H66 Z" fill="#FCBE26"/>
+  <path d="M66 132 H100 L84 154 H52 Z" fill="#FA7315"/>
+  <path d="M178 104 L226 132 H192 Z" fill="#FCBE26"/>
+  <path d="M192 132 H226 L178 160 Z" fill="#FA7315"/>
+
+  <!-- hub -->
+  <circle cx="128" cy="132" r="14" fill="#FCBE26"/>
+  <circle cx="128" cy="132" r="7" fill="#FA7315"/>
+
+  <!-- bird -->
+  <path d="M124 114 L122 124 M138 114 L138 124" stroke="#FA7315" stroke-width="5" stroke-linecap="round"/>
+  <path d="M110 92 L74 66 C80 80 84 88 92 96 L80 106 Z" fill="#FCBE26"/>
+  <path d="M146 50 C143 38 150 32 158 34 C153 39 155 44 160 48 Z" fill="#FCBE26"/>
+  <g clip-path="url(#bird)">
+    <rect x="90" y="40" width="100" height="90" fill="#FCBE26"/>
+    <ellipse cx="160" cy="100" rx="20" ry="26" fill="#FFFFFF"/>
+  </g>
+  <path d="M100 86 C116 108 148 110 160 94 C144 100 122 98 100 86 Z" fill="#FA7315"/>
+  <path d="M171 60 L188 67 L171 74 Z" fill="#FA7315"/>
+  <circle cx="159" cy="62" r="4.5" fill="#172D43"/>
+</svg>

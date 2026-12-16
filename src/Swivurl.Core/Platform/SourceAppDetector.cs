@@ -18,6 +18,9 @@ public static class SourceAppDetector
         "swivurl", "swivurl.app", "browserpicker",
     };
 
+    /// <summary>True for processes that only pass a click along and are never a link's real source.</summary>
+    public static bool IsRelay(string processName) => Relays.Contains(processName);
+
     /// <summary>Lower-case process name without ".exe", or null when unknown.</summary>
     public static string? Detect()
     {

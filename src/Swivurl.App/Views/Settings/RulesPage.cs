@@ -95,8 +95,8 @@ internal static class RulesPage
 
     private static UIElement Tester(SettingsWindow w)
     {
-        var url = new TextBox { PlaceholderText = "https://github.com/…", FlowDirection = FlowDirection.LeftToRight, MinWidth = 340 };
-        var app = new TextBox { PlaceholderText = T("From app (optional), e.g. slack", "من تطبيق (اختياري)، مثل slack"), FlowDirection = FlowDirection.LeftToRight, Width = 220 };
+        var url = new TextBox { PlaceholderText = "https://github.com/…", FlowDirection = FlowDirection.LeftToRight };
+        var app = AppPicker.Single(w, T("From app (optional)", "من تطبيق (اختياري)"));
         var result = Ui.Column(4);
 
         void Run()
@@ -126,17 +126,34 @@ internal static class RulesPage
         }
 
         url.KeyDown += (_, e) => { if (e.Key == Windows.System.VirtualKey.Enter) Run(); };
-        app.KeyDown += (_, e) => { if (e.Key == Windows.System.VirtualKey.Enter) Run(); };
+        app.QuerySubmitted += (_, _) => Run(); // after AppPicker has put the chosen name in the box
 
         var expander = Ui.Expander(
             T("Test a link", "اختبار رابط"),
             T("See what Swivurl would do with a link, and which rule decides.", "اعرف ماذا سيفعل Swivurl برابط، وأي قاعدة تقرر."),
             "");
-        var inputs = Ui.Row(url, app, Ui.Button(T("Test", "اختبار"), Run, accent: true));
+        // A grid, not a row: the link box takes the room that is left, so the button is never cut off.
+        var inputs = new Grid { ColumnSpacing = 8, HorizontalAlignment = HorizontalAlignment.Stretch };
+        inputs.ColumnDefinitions.Add(new ColumnDefinition { Width = new GridLength(1, GridUnitType.Star) });
+        inputs.ColumnDefinitions.Add(new ColumnDefinition { Width = new GridLength(220) });
+        inputs.ColumnDefinitions.Add(new ColumnDefinition { Width = GridLength.Auto });
+        var test = Ui.Button(T("Test", "اختبار"), Run, accent: true);
+        test.VerticalAlignment = VerticalAlignment.Top;
+        Grid.SetColumn(app, 1);
+        Grid.SetColumn(test, 2);
+        inputs.Children.Add(url);
+        inputs.Children.Add(app);
+        inputs.Children.Add(test);
+        if (Environment.GetEnvironmentVariable("SWIVURL_CAPTURE_SETTINGS") is { Length: > 0 })
+            expander.IsExpanded = true; // so the captured page shows the tester
+        // A card sizes its content to fit, so the star column alone would collapse. The row takes the
+        // expander's width instead, less the card's indent under the header and its right padding.
+        // (Items of a SettingsExpander must be cards: a bare panel there crashes XAML.)
+        var body = Ui.Column(10, inputs, result);
+        expander.SizeChanged += (_, e) => body.Width = Math.Max(300, e.NewSize.Width - 73 - 62);
         expander.Items.Add(new CommunityToolkit.WinUI.Controls.SettingsCard
         {
-            Content = Ui.Column(10, inputs, result),
-            HorizontalContentAlignment = HorizontalAlignment.Stretch,
+            Content = body,
             ContentAlignment = CommunityToolkit.WinUI.Controls.ContentAlignment.Left,
         });
         return expander;
@@ -159,8 +176,7 @@ internal static class RulesPage
         kind.SelectedIndex = (int)rule.PatternKind;
         var patternError = new TextBlock { FontSize = 12, Style = Ui.Style("SwCriticalText"), TextWrapping = TextWrapping.Wrap, Visibility = Visibility.Collapsed };
 
-        var apps = Ui.TextBox(T("From apps", "من التطبيقات"), string.Join(", ", rule.SourceApps),
-            T("Any app. Or e.g. slack, teams, outlook", "أي تطبيق. أو مثلًا slack, teams, outlook"), ltr: true);
+        var apps = AppPicker.Multi(w, T("From apps", "من التطبيقات"), rule.SourceApps, out var chosenApps);
 
         var days = new ComboBox { Header = T("Days", "الأيام"), MinWidth = 200 };
         days.Items.Add(T("Any day", "أي يوم"));
@@ -206,8 +222,7 @@ internal static class RulesPage
         rule.Name = name.Text.Trim();
         rule.UrlPattern = string.IsNullOrWhiteSpace(pattern.Text) ? null : pattern.Text.Trim();
         rule.PatternKind = (PatternKind)kind.SelectedIndex;
-        rule.SourceApps = [.. apps.Text.Split([',', ';', ' '], StringSplitOptions.RemoveEmptyEntries | StringSplitOptions.TrimEntries)
-            .Select(a => a.EndsWith(".exe", StringComparison.OrdinalIgnoreCase) ? a[..^4] : a)];
+        rule.SourceApps = chosenApps();
         rule.Days = (DayFilter)days.SelectedIndex;
         bool timed = timeCheck.IsChecked == true && start.SelectedTime is not null && end.SelectedTime is not null;
         rule.StartTime = timed ? start.SelectedTime!.Value.ToString(@"hh\:mm") : null;

@@ -1,0 +1,28 @@
+<svg xmlns="http://www.w3.org/2000/svg" viewBox="0 0 256 256">
+  <!-- Simplified for 16-32 px: no compass bar, thicker arrow, bigger bird. -->
+  <defs>
+    <clipPath id="bird">
+      <ellipse cx="128" cy="98" rx="40" ry="30" transform="rotate(-18 128 98)"/>
+      <circle cx="158" cy="62" r="25"/>
+    </clipPath>
+  </defs>
+  <rect width="256" height="256" rx="56" fill="#2151DC"/>
+
+  <rect x="80" y="206" width="96" height="22" rx="6" fill="#FCBE26"/>
+  <rect x="116" y="146" width="24" height="66" fill="#FCBE26"/>
+
+  <rect x="64" y="126" width="128" height="14" fill="#FCBE26"/>
+  <rect x="64" y="140" width="128" height="14" fill="#FA7315"/>
+  <path d="M22 100 H72 L96 140 H50 Z" fill="#FCBE26"/>
+  <path d="M50 140 H96 L72 180 H22 Z" fill="#FA7315"/>
+  <path d="M176 94 L240 140 H192 Z" fill="#FCBE26"/>
+  <path d="M192 140 H240 L176 186 Z" fill="#FA7315"/>
+
+  <path d="M106 96 L62 62 C68 82 74 92 84 102 Z" fill="#FCBE26"/>
+  <g clip-path="url(#bird)">
+    <rect x="80" y="30" width="120" height="100" fill="#FCBE26"/>
+    <ellipse cx="164" cy="104" rx="24" ry="32" fill="#FFFFFF"/>
+  </g>
+  <path d="M180 54 L204 63 L180 72 Z" fill="#FA7315"/>
+  <circle cx="163" cy="57" r="7" fill="#172D43"/>
+</svg>
