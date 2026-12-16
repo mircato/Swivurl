@@ -65,6 +65,7 @@ internal sealed partial class SetupWindow : Window
         _root.FlowDirection = Flow;
         Content = _root;
 
+        WindowFrame.SetRightToLeft(Microsoft.UI.Win32Interop.GetWindowFromWindowId(AppWindow.Id), Strings.IsRightToLeft);
         ExtendsContentIntoTitleBar = true;
         SetTitleBar(_titleBar);
         if (AppWindow.Presenter is OverlappedPresenter presenter)
@@ -323,8 +324,10 @@ internal sealed partial class SetupWindow : Window
         nint hwnd = Microsoft.UI.Win32Interop.GetWindowFromWindowId(AppWindow.Id);
         double scale = Win32.GetDpiForWindow(hwnd) / 96.0;
         if (scale <= 0) scale = 1;
-        double captions = AppWindow.TitleBar.RightInset / scale;
-        _titleBar.Padding = Flow == FlowDirection.LeftToRight ? new Thickness(16, 0, captions, 0) : new Thickness(captions + 8, 0, 16, 0);
+        // The caption buttons follow the frame: on the right, or on the left once it is mirrored for Arabic.
+        // Either way they are at the end of the title bar's own flow, where the padding goes.
+        double captions = Math.Max(AppWindow.TitleBar.RightInset, AppWindow.TitleBar.LeftInset) / scale;
+        _titleBar.Padding = new Thickness(16, 0, captions + 8, 0);
     }
 
     private void PlaceCentered(int widthDip, int heightDip)

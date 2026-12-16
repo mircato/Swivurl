@@ -34,6 +34,35 @@ internal static partial class WindowFrame
         _ = DwmSetWindowAttribute(hwnd, DWMWA_CAPTION_COLOR, ref caption, sizeof(uint));
     }
 
+    private const int GWL_EXSTYLE = -20;
+    private const long WS_EX_LAYOUTRTL = 0x00400000;
+
+    /// <summary>
+    /// Mirrors the window frame for right-to-left languages, so the minimize, maximize and close buttons
+    /// sit on the left as in every other Arabic window.
+    /// </summary>
+    public static void SetRightToLeft(nint hwnd, bool rtl)
+    {
+        long style = GetWindowLongPtrW(hwnd, GWL_EXSTYLE);
+        long wanted = rtl ? style | WS_EX_LAYOUTRTL : style & ~WS_EX_LAYOUTRTL;
+        if (wanted == style)
+            return;
+        _ = SetWindowLongPtrW(hwnd, GWL_EXSTYLE, (nint)wanted);
+        // Redraw the frame now; otherwise the caption buttons stay where they were until the window resizes.
+        const uint SWP_NOSIZE = 0x1, SWP_NOMOVE = 0x2, SWP_NOZORDER = 0x4, SWP_NOACTIVATE = 0x10, SWP_FRAMECHANGED = 0x20;
+        _ = SetWindowPos(hwnd, 0, 0, 0, 0, 0, SWP_NOSIZE | SWP_NOMOVE | SWP_NOZORDER | SWP_NOACTIVATE | SWP_FRAMECHANGED);
+    }
+
+    [LibraryImport("user32.dll")]
+    [return: MarshalAs(UnmanagedType.Bool)]
+    private static partial bool SetWindowPos(nint hwnd, nint after, int x, int y, int cx, int cy, uint flags);
+
+    [LibraryImport("user32.dll")]
+    private static partial nint GetWindowLongPtrW(nint hwnd, int index);
+
+    [LibraryImport("user32.dll")]
+    private static partial nint SetWindowLongPtrW(nint hwnd, int index, nint value);
+
     [StructLayout(LayoutKind.Sequential)]
     private struct Margins { public int Left, Right, Top, Bottom; }
 

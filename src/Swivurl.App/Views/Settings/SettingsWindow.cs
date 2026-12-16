@@ -254,8 +254,11 @@ internal sealed partial class SettingsWindow : Window
     {
         double scale = Win32.GetDpiForWindow(_hwnd) / 96.0;
         if (scale <= 0) scale = 1;
-        double captions = AppWindow.TitleBar.RightInset / scale;
-        _titleBar.Padding = Flow == FlowDirection.LeftToRight ? new Thickness(16, 0, captions, 0) : new Thickness(captions + 8, 0, 16, 0);
+        // Arabic mirrors the frame, so the caption buttons move to the left; either way they sit at the end
+        // of the title bar's own flow, where the padding goes.
+        WindowFrame.SetRightToLeft(_hwnd, Strings.IsRightToLeft);
+        double captions = Math.Max(AppWindow.TitleBar.RightInset, AppWindow.TitleBar.LeftInset) / scale;
+        _titleBar.Padding = new Thickness(16, 0, captions + 8, 0);
     }
 
     private async void OnFirstActivated(object sender, WindowActivatedEventArgs e)
