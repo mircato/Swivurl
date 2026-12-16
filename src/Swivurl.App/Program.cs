@@ -40,7 +40,7 @@ public static class Program
 
 internal static class StartupArgs
 {
-    /// <summary>Arguments the launcher passes: --open URL --source APP --suggest BROWSER_ID --private</summary>
+    /// <summary>Arguments the launcher passes: --open URL --source APP --suggest BROWSER_ID --private; also --settings [PAGE] and --tray.</summary>
     public static LaunchRequest Parse(string[] args)
     {
         var request = new LaunchRequest();
@@ -53,7 +53,10 @@ internal static class StartupArgs
                 case "--source" when next is not null: request.SourceApp = next; i++; break;
                 case "--suggest" when next is not null: request.SuggestedBrowserId = next; i++; break;
                 case "--private": request.SuggestedPrivate = true; break;
-                case "--settings": request.Command = LaunchRequest.SettingsCommand; break;
+                case "--settings":
+                    request.Command = LaunchRequest.SettingsCommand;
+                    if (next is not null && !next.StartsWith("--", StringComparison.Ordinal)) { request.Page = next; i++; }
+                    break;
                 case "--tray": request.Command = LaunchRequest.TrayCommand; break;
             }
         }

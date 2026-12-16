@@ -1,0 +1,122 @@
+using System.Net;
+using System.Security.Cryptography;
+using Swivurl.Core.Updates;
+
+namespace Swivurl.Core.Tests;
+
+public class UpdateCheckerTests
+{
+    private sealed class FakeHandler(Func<HttpRequestMessage, HttpResponseMessage> respond) : HttpMessageHandler
+    {
+        protected override Task<HttpResponseMessage> SendAsync(HttpRequestMessage request, CancellationToken cancellationToken) =>
+            Task.FromResult(respond(request));
+    }
+
+    private static readonly Version Current = new(2, 0, 0);
+
+    private static GitHubRelease Release(string tag, params string[] assets) => new()
+    {
+        TagName = tag,
+        HtmlUrl = "https://github.com/o/r/releases/tag/" + tag,
+        Assets = [.. assets.Select(a => new GitHubAsset { Name = a, BrowserDownloadUrl = "https://github.com/o/r/releases/download/" + tag + "/" + a, Size = 10 })],
+    };
+
+    [Theory]
+    [InlineData("v2.1.0", "2.1.0")]
+    [InlineData("2.1", "2.1.0")]
+    [InlineData("V3", "3.0.0")]
+    [InlineData("v2.1.0-beta.1", "2.1.0")]
+    [InlineData("release", null)]
+    [InlineData("", null)]
+    public void Tags_parse_to_versions(string tag, string? expected) =>
+        Assert.Equal(expected is null ? null : Version.Parse(expected), UpdateChecker.ParseVersion(tag));
+
+    [Fact]
+    public void A_newer_release_picks_the_setup_for_the_architecture()
+    {
+        var release = Release("v2.1.0", "SwivurlSetup-2.1.0-arm64.exe", "SwivurlSetup-2.1.0-x64.exe", "notes.txt");
+        var x64 = UpdateChecker.Pick(release, Current, "x64");
+        var arm = UpdateChecker.Pick(release, Current, "arm64");
+        Assert.Equal("SwivurlSetup-2.1.0-x64.exe", x64!.SetupName);
+        Assert.Equal(new Version(2, 1, 0), x64.Version);
+        Assert.Equal("SwivurlSetup-2.1.0-arm64.exe", arm!.SetupName);
+    }
+
+    [Fact]
+    public void Same_older_draft_and_prerelease_versions_are_not_offered()
+    {
+        Assert.Null(UpdateChecker.Pick(Release("v2.0.0", "SwivurlSetup-2.0.0-x64.exe"), Current, "x64"));
+        Assert.Null(UpdateChecker.Pick(Release("v1.9.0", "SwivurlSetup-1.9.0-x64.exe"), Current, "x64"));
+        var draft = Release("v2.1.0", "SwivurlSetup-2.1.0-x64.exe"); draft.Draft = true;
+        var pre = Release("v2.1.0", "SwivurlSetup-2.1.0-x64.exe"); pre.Prerelease = true;
+        Assert.Null(UpdateChecker.Pick(draft, Current, "x64"));
+        Assert.Null(UpdateChecker.Pick(pre, Current, "x64"));
+    }
+
+    [Fact]
+    public void A_release_without_a_setup_or_with_a_plain_http_link_is_not_offered()
+    {
+        Assert.Null(UpdateChecker.Pick(Release("v2.1.0", "SwivurlSetup-2.1.0-arm64.exe"), Current, "x64"));
+        var http = Release("v2.1.0", "SwivurlSetup-2.1.0-x64.exe");
+        http.Assets[0].BrowserDownloadUrl = "http://example.com/SwivurlSetup-2.1.0-x64.exe";
+        Assert.Null(UpdateChecker.Pick(http, Current, "x64"));
+    }
+
+    [Fact]
+    public void The_digest_becomes_the_expected_checksum()
+    {
+        var release = Release("v2.1.0", "SwivurlSetup-2.1.0-x64.exe");
+        release.Assets[0].Digest = "sha256:ABC123";
+        Assert.Equal("ABC123", UpdateChecker.Pick(release, Current, "x64")!.Sha256);
+    }
+
+    [Fact]
+    public async Task The_feed_is_read_from_GitHub_json()
+    {
+        const string json = """
+            {"tag_name":"v2.2.0","html_url":"https://github.com/o/r/releases/tag/v2.2.0","body":"Fixes","draft":false,"prerelease":false,
+             "assets":[{"name":"SwivurlSetup-2.2.0-x64.exe","browser_download_url":"https://github.com/o/r/releases/download/v2.2.0/SwivurlSetup-2.2.0-x64.exe","size":123,"digest":"sha256:aa"},
+                       {"name":"SwivurlSetup-2.2.0-arm64.exe","browser_download_url":"https://github.com/o/r/releases/download/v2.2.0/SwivurlSetup-2.2.0-arm64.exe","size":124}]}
+            """;
+        Environment.SetEnvironmentVariable(UpdateChecker.FeedVariable, "https://api.github.com/repos/o/r/releases/latest");
+        try
+        {
+            using var checker = new UpdateChecker(Current, new FakeHandler(_ => new HttpResponseMessage(HttpStatusCode.OK) { Content = new StringContent(json) }));
+            var update = await checker.CheckAsync(TestContext.Current.CancellationToken);
+            Assert.NotNull(update);
+            Assert.Equal(new Version(2, 2, 0), update.Version);
+            Assert.Equal("Fixes", update.Notes);
+            Assert.Equal(UpdateChecker.Architecture == "arm64" ? 124 : 123, update.Size);
+        }
+        finally
+        {
+            Environment.SetEnvironmentVariable(UpdateChecker.FeedVariable, null);
+        }
+    }
+
+    [Fact]
+    public async Task A_download_is_kept_only_when_size_and_checksum_match()
+    {
+        byte[] payload = [1, 2, 3, 4, 5];
+        string sha = Convert.ToHexStringLower(SHA256.HashData(payload));
+        string dir = Path.Combine(Path.GetTempPath(), "swivurl-update-test-" + Guid.NewGuid().ToString("N"));
+        using var checker = new UpdateChecker(Current, new FakeHandler(_ => new HttpResponseMessage(HttpStatusCode.OK) { Content = new ByteArrayContent(payload) }));
+        var ct = TestContext.Current.CancellationToken;
+        try
+        {
+            var good = new UpdateInfo(new Version(2, 1, 0), "", "", "SwivurlSetup-2.1.0-x64.exe", "https://h/s.exe", payload.Length, sha);
+            string path = await checker.DownloadAsync(good, null, ct, dir);
+            Assert.Equal(payload, File.ReadAllBytes(path));
+
+            var badHash = good with { Sha256 = new string('0', 64) };
+            await Assert.ThrowsAsync<InvalidDataException>(() => checker.DownloadAsync(badHash, null, ct, dir));
+            var badSize = good with { Size = 99, Sha256 = null };
+            await Assert.ThrowsAsync<InvalidDataException>(() => checker.DownloadAsync(badSize, null, ct, dir));
+            Assert.Empty(Directory.GetFiles(dir)); // the failed attempts left nothing, and the earlier file was replaced
+        }
+        finally
+        {
+            Directory.Delete(dir, recursive: true);
+        }
+    }
+}

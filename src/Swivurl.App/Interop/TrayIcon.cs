@@ -12,7 +12,7 @@ namespace Swivurl.App.Interop;
 internal sealed unsafe class TrayIcon : IDisposable
 {
     private const uint CallbackMessage = WM_APP + 1;
-    private const uint IdOpen = 1, IdExit = 2, IdSettings = 3;
+    private const uint IdOpen = 1, IdExit = 2, IdSettings = 3, IdUpdate = 4;
     private const string WindowClass = "Swivurl.TrayWindow";
 
     private static TrayIcon? s_current;
@@ -26,6 +26,10 @@ internal sealed unsafe class TrayIcon : IDisposable
     public event Action? OpenRequested;
     public event Action? SettingsRequested;
     public event Action? ExitRequested;
+    public event Action? UpdateRequested;
+
+    /// <summary>Menu text for an available update; null hides the item.</summary>
+    public string? UpdateLabel { get; set; }
 
     public TrayIcon(string iconPath, string tooltip)
     {
@@ -72,6 +76,19 @@ internal sealed unsafe class TrayIcon : IDisposable
             Log.Warn("Shell_NotifyIcon(NIM_ADD) failed");
     }
 
+    /// <summary>A Windows notification from the tray icon; clicking it raises <see cref="UpdateRequested"/>.</summary>
+    public void ShowBalloon(string title, string text)
+    {
+        var data = NewData();
+        data.uFlags = NIF_INFO;
+        data.dwInfoFlags = NIIF_USER;
+        data.hBalloonIcon = _icon;
+        title.AsSpan(0, Math.Min(title.Length, 63)).CopyTo(new Span<char>(data.szInfoTitle, 64));
+        text.AsSpan(0, Math.Min(text.Length, 255)).CopyTo(new Span<char>(data.szInfo, 256));
+        if (!Shell_NotifyIcon(NIM_MODIFY, &data))
+            Log.Warn("Shell_NotifyIcon(NIM_MODIFY) for a notification failed");
+    }
+
     private NOTIFYICONDATAW NewData() => new() { cbSize = (uint)sizeof(NOTIFYICONDATAW), hWnd = _hwnd, uID = 1 };
 
     private void ShowMenu()
@@ -79,6 +96,11 @@ internal sealed unsafe class TrayIcon : IDisposable
         nint menu = CreatePopupMenu();
         try
         {
+            if (UpdateLabel is not null)
+            {
+                AppendMenuW(menu, MF_STRING, IdUpdate, UpdateLabel);
+                AppendMenuW(menu, MF_SEPARATOR, 0, null);
+            }
             AppendMenuW(menu, MF_STRING, IdOpen, Strings.TrayOpen);
             AppendMenuW(menu, MF_STRING, IdSettings, Strings.TraySettings);
             AppendMenuW(menu, MF_SEPARATOR, 0, null);
@@ -93,6 +115,7 @@ internal sealed unsafe class TrayIcon : IDisposable
             if (command == IdOpen) OpenRequested?.Invoke();
             else if (command == IdSettings) SettingsRequested?.Invoke();
             else if (command == IdExit) ExitRequested?.Invoke();
+            else if (command == IdUpdate) UpdateRequested?.Invoke();
         }
         finally
         {
@@ -114,6 +137,7 @@ internal sealed unsafe class TrayIcon : IDisposable
                     {
                         case WM_LBUTTONUP: tray.OpenRequested?.Invoke(); return 0;
                         case WM_RBUTTONUP: tray.ShowMenu(); return 0;
+                        case NIN_BALLOONUSERCLICK: tray.UpdateRequested?.Invoke(); return 0;
                     }
                 }
                 else if (msg == tray._taskbarCreated)

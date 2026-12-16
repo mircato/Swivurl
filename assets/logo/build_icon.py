@@ -2,7 +2,7 @@
 
 Sizes up to 32 px use the small design (fewer details); larger sizes use the full one.
 Each comes from a generated picture (source-full.*, source-small.*) when there is one,
-otherwise from the hand-drawn SVG (swivurl.svg, swivurl-small.svg).
+otherwise from the hand-drawn bird SVGs (bird/swivurl.svg, bird/swivurl-small.svg).
 Draws with Pillow, so it understands only what the logo uses: rect, circle, rotated
 ellipse, paths with absolute M/L/H/V/C/Z, stroked paths, and one clipPath per group.
 Shapes are drawn at 1024 px and scaled down, which smooths the edges.
@@ -187,9 +187,9 @@ def ico(images: dict[int, Image.Image]) -> bytes:
 def main() -> None:
     # A generated picture (source-full.*, source-small.*) wins over the hand-drawn SVG.
     src = first("source-full.png", "source-full.webp", "source-full.jpg")
-    full = load_raster(src, HERE / "swivurl-1024.png") if src else render(HERE / "swivurl.svg", HERE / "swivurl-1024.png")
+    full = load_raster(src, HERE / "swivurl-1024.png") if src else render(HERE / "bird" / "swivurl.svg", HERE / "swivurl-1024.png")
     src = first("source-small.png", "source-small.webp", "source-small.jpg")
-    small = load_raster(src, HERE / "swivurl-small-1024.png") if src else render(HERE / "swivurl-small.svg", HERE / "swivurl-small-1024.png")
+    small = load_raster(src, HERE / "swivurl-small-1024.png") if src else render(HERE / "bird" / "swivurl-small.svg", HERE / "swivurl-small-1024.png")
     images = {s: small.resize((s, s), Image.LANCZOS) for s in SMALL}
     images |= {s: full.resize((s, s), Image.LANCZOS) for s in LARGE}
     data = ico(images)

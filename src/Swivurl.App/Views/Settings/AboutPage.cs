@@ -6,6 +6,7 @@ using Swivurl.App.Services;
 using Swivurl.Core.Diagnostics;
 using Swivurl.Core.Platform;
 using Swivurl.Core.Storage;
+using Swivurl.Core.Updates;
 using static Swivurl.App.Services.Strings;
 
 namespace Swivurl.App.Preferences;
@@ -21,6 +22,10 @@ internal static class AboutPage
             T($"Version {version}  ·  .NET {Environment.Version}  ·  WinUI 3", $"الإصدار {version}  ·  .NET {Environment.Version}  ·  WinUI 3"),
             ""));
 
+        if (UpdateChecker.IsAvailable)
+            AddUpdates(w, page);
+
+        page.Children.Add(Ui.Section(T("Files", "الملفات")));
         page.Children.Add(Ui.Card(T("Settings file", "ملف الإعدادات"), null, "",
             Ui.Button(T("Open folder", "فتح المجلد"), () => OpenFolder(AppPaths.RoamingDir))));
         page.Children.Add(Ui.Card(T("Logs", "السجلات التقنية"), T("Attach these when reporting a problem.", "أرفقها عند الإبلاغ عن مشكلة."), "",
@@ -54,6 +59,73 @@ internal static class AboutPage
                 }
             })));
         return page;
+    }
+
+    private static void AddUpdates(SettingsWindow w, StackPanel page)
+    {
+        var host = w.Host;
+        page.Children.Add(Ui.Section(T("Updates", "التحديثات")));
+
+        if (host.AvailableUpdate is { } update)
+        {
+            var progress = new ProgressBar { Width = 160, Maximum = 1, Visibility = Visibility.Collapsed, VerticalAlignment = VerticalAlignment.Center };
+            Button? install = null;
+            install = Ui.Button(T("Update now", "تحديث الآن"), async () =>
+            {
+                install!.IsEnabled = false;
+                progress.Visibility = Visibility.Visible;
+                try
+                {
+                    await host.InstallUpdateAsync(update, new Progress<double>(v => progress.Value = v));
+                }
+                catch (Exception ex) when (ex is HttpRequestException or IOException or InvalidDataException or UnauthorizedAccessException or OperationCanceledException or System.ComponentModel.Win32Exception)
+                {
+                    Log.Error("Update failed", ex);
+                    w.Notify(T($"The update could not be installed: {ex.Message}", $"تعذر تثبيت التحديث: {ex.Message}"), InfoBarSeverity.Error);
+                    install.IsEnabled = true;
+                    progress.Visibility = Visibility.Collapsed;
+                }
+            }, "\uE896", accent: true);
+
+            var actions = Ui.Row(progress);
+            actions.Spacing = 8;
+            if (Uri.TryCreate(update.PageUrl, UriKind.Absolute, out var page_) && page_.Scheme == Uri.UriSchemeHttps)
+                actions.Children.Add(new HyperlinkButton { Content = T("What's new", "ما الجديد"), NavigateUri = page_ });
+            actions.Children.Add(install);
+
+            page.Children.Add(Ui.Card(
+                T($"Version {update.Version} is available", $"الإصدار {update.Version} متاح"),
+                T("Swivurl closes for a moment while it updates. Your settings and rules are kept.", "سيُغلق Swivurl لحظات أثناء التحديث. تبقى إعداداتك وقواعدك."),
+                "\uE896", actions));
+        }
+        else
+        {
+            string status = host.LastUpdateCheck is { } at
+                ? T($"You have the latest version. Last checked {at.ToString("t", Strings.Culture)}.", $"لديك أحدث إصدار. آخر فحص {at.ToString("t", Strings.Culture)}.")
+                : T("Not checked yet.", "لم يتم الفحص بعد.");
+            Button? check = null;
+            check = Ui.Button(T("Check now", "افحص الآن"), async () =>
+            {
+                check!.IsEnabled = false;
+                try
+                {
+                    await host.CheckForUpdatesAsync(); // the host redraws this page with the result
+                }
+                catch (Exception ex) when (ex is HttpRequestException or OperationCanceledException or System.Text.Json.JsonException)
+                {
+                    Log.Warn($"Update check failed: {ex.Message}");
+                    w.Notify(T($"Could not check for updates: {ex.Message}", $"تعذر البحث عن تحديثات: {ex.Message}"), InfoBarSeverity.Error);
+                    check.IsEnabled = true;
+                }
+            });
+            page.Children.Add(Ui.Card(T("Swivurl is up to date", "Swivurl محدَّث"), status, "\uE895", check));
+        }
+
+        page.Children.Add(Ui.Card(
+            T("Check for updates automatically", "البحث عن تحديثات تلقائيًا"),
+            T("Once a day. Only the release page is contacted; updates are installed when you choose.", "مرة يوميًا. يتصل بصفحة الإصدارات فقط، ولا يُثبَّت أي تحديث إلا عندما تختار."),
+            "\uE823",
+            Ui.Toggle(w.Settings.General.CheckForUpdates, on => { w.Settings.General.CheckForUpdates = on; w.Save(); })));
     }
 
     private static void OpenFolder(string path)

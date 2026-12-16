@@ -101,6 +101,8 @@ internal static class Ui
             content = row;
         }
         var button = new Button { Content = content };
+        if (glyph is not null)
+            Microsoft.UI.Xaml.Automation.AutomationProperties.SetName(button, text); // the icon row has no name of its own
         if (accent)
             button.Style = (Style)Application.Current.Resources["AccentButtonStyle"];
         button.Click += (_, _) => click();

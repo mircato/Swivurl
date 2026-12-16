@@ -11,6 +11,8 @@ namespace Swivurl.Setup;
 /// only (no administrator prompt), upgrades in place, and starts Swivurl when done.
 ///   SwivurlSetup.exe            ask, install, start
 ///   SwivurlSetup.exe --quiet    install without any dialog (for winget and scripts)
+///   SwivurlSetup.exe --update   started by Swivurl's updater: no question, errors are shown, and
+///                               Swivurl is started again (with its settings open) either way
 /// </summary>
 internal static class Program
 {
@@ -18,6 +20,7 @@ internal static class Program
     {
         Log.Component = "setup";
         bool quiet = args.Any(a => a.Equals("--quiet", StringComparison.OrdinalIgnoreCase) || a.Equals("/S", StringComparison.OrdinalIgnoreCase));
+        bool update = !quiet && args.Any(a => a.Equals("--update", StringComparison.OrdinalIgnoreCase));
         string version = typeof(Program).Assembly.GetCustomAttribute<AssemblyInformationalVersionAttribute>()?.InformationalVersion.Split('+')[0] ?? "?";
 
         using var payload = typeof(Program).Assembly.GetManifestResourceStream("payload.zip");
@@ -29,7 +32,7 @@ internal static class Program
 
         var installer = Installer.ForCurrentUser();
         bool upgrade = installer.IsInstalled;
-        if (!quiet && !Confirm(upgrade
+        if (!quiet && !update && !Confirm(upgrade
                 ? T($"Update Swivurl to version {version}?\n\nYour settings and rules stay as they are.",
                     $"تحديث Swivurl إلى الإصدار {version}؟\n\nستبقى إعداداتك وقواعدك كما هي.")
                 : T($"Install Swivurl {version}?\n\nIt is installed for you only, in:\n{installer.InstallDir}\n\nNo administrator rights are needed.",
@@ -52,15 +55,22 @@ internal static class Program
         {
             Log.Error("Setup failed", ex);
             if (!quiet) Error(T($"Swivurl could not be installed.\n\n{ex.Message}", $"تعذر تثبيت Swivurl.\n\n{ex.Message}"));
+            if (update) StartApp(installer, "--settings about"); // the updater closed it; bring back whatever is there
             return 3;
         }
 
+        // The ready screen offers "Set as default browser"; Windows requires the user to confirm that.
+        // After an update the settings open instead, where About shows the new version.
         if (!quiet)
-        {
-            // The ready screen offers "Set as default browser"; Windows requires the user to confirm that.
-            try { Process.Start(new ProcessStartInfo(installer.AppPath) { UseShellExecute = false, WorkingDirectory = installer.InstallDir })?.Dispose(); }
-            catch (System.ComponentModel.Win32Exception ex) { Log.Error("Could not start Swivurl after setup", ex); }
-        }
+            StartApp(installer, update ? "--settings about" : "");
         return 0;
+    }
+
+    private static void StartApp(Installer installer, string arguments)
+    {
+        if (!File.Exists(installer.AppPath))
+            return;
+        try { Process.Start(new ProcessStartInfo(installer.AppPath, arguments) { UseShellExecute = false, WorkingDirectory = installer.InstallDir })?.Dispose(); }
+        catch (System.ComponentModel.Win32Exception ex) { Log.Error("Could not start Swivurl after setup", ex); }
     }
 }

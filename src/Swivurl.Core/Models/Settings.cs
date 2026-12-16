@@ -40,6 +40,9 @@ public sealed class GeneralSettings
     /// <summary>Resolve bit.ly-style links before routing. Off by default because it contacts the network.</summary>
     public bool ExpandShortLinks { get; set; }
 
+    /// <summary>Look for a newer version once a day (only the release feed is contacted).</summary>
+    public bool CheckForUpdates { get; set; } = true;
+
     /// <summary>Days that count as the weekend for rules. Null until first run picks a default for the region.</summary>
     public List<DayOfWeek>? WeekendDays { get; set; }
 }

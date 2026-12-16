@@ -15,6 +15,9 @@ public sealed class LaunchRequest
     /// <summary>Instead of a link: "settings" opens the settings window, "tray" starts quietly, "exit" quits.</summary>
     public string? Command { get; set; }
 
+    /// <summary>With the settings command: the page to show ("about" after an update).</summary>
+    public string? Page { get; set; }
+
     public const string SettingsCommand = "settings";
     public const string TrayCommand = "tray";
 

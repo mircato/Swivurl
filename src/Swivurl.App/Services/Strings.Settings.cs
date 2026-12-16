@@ -27,4 +27,8 @@ public static partial class Strings
     public static string Browse => T("Browse…", "استعراض…");
     public static string Optional => T("Optional", "اختياري");
     public static string Hidden => T("hidden", "مخفي");
+
+    public static string TrayUpdate(Version v) => T($"Update to {v}…", $"تحديث إلى {v}…");
+    public static string UpdateBalloonTitle(Version v) => T($"Swivurl {v} is available", $"الإصدار {v} من Swivurl متاح");
+    public static string UpdateBalloonText => T("Click to see what's new and update.", "اضغط لمعرفة الجديد والتحديث.");
 }

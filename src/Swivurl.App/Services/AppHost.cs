@@ -12,6 +12,7 @@ using Swivurl.Core.Models;
 using Swivurl.Core.Platform;
 using Swivurl.Core.Routing;
 using Swivurl.Core.Storage;
+using Swivurl.Core.Updates;
 
 namespace Swivurl.App.Services;
 
@@ -33,6 +34,15 @@ public sealed class AppHost(DispatcherQueue dispatcher)
 
     public HistoryStore History { get; } = HistoryStore.Default;
 
+    /// <summary>A newer release found by the last check, or null.</summary>
+    public UpdateInfo? AvailableUpdate { get; private set; }
+
+    /// <summary>When the last check finished without an error (local time), or null.</summary>
+    public DateTime? LastUpdateCheck { get; private set; }
+
+    public static Version CurrentVersion =>
+        typeof(AppHost).Assembly.GetName().Version is { } v ? new Version(v.Major, v.Minor, Math.Max(v.Build, 0)) : new Version(0, 0, 0);
+
     public static string LauncherPath => Path.Combine(AppContext.BaseDirectory, "Swivurl.exe");
     public static string AppPath => Environment.ProcessPath ?? Path.Combine(AppContext.BaseDirectory, "Swivurl.App.exe");
 
@@ -47,6 +57,8 @@ public sealed class AppHost(DispatcherQueue dispatcher)
         _ = Task.Run(() => PipeChannel.ServeAsync(
             request => dispatcher.TryEnqueue(() => Handle(request)), _shutdown.Token));
 
+        _ = Task.Run(UpdateLoopAsync);
+
         Log.Info($"App started; initial link: {(initial.Url is null ? "none" : "yes")}, command: {initial.Command ?? "none"}");
         Handle(initial);
     }
@@ -60,7 +72,7 @@ public sealed class AppHost(DispatcherQueue dispatcher)
             case LaunchRequest.TrayCommand:
                 return; // started with Windows: stay in the tray
             case LaunchRequest.SettingsCommand:
-                OpenSettings();
+                OpenSettings(request.Page);
                 return;
             case LaunchRequest.ExitCommand:
                 Exit();
@@ -244,6 +256,83 @@ public sealed class AppHost(DispatcherQueue dispatcher)
         }
     }
 
+    // ---------------- updates ----------------
+
+    /// <summary>Checks shortly after start and then once a day, while "check for updates" is on.</summary>
+    private async Task UpdateLoopAsync()
+    {
+        if (!UpdateChecker.IsAvailable)
+            return;
+        try
+        {
+            await Task.Delay(TimeSpan.FromSeconds(20), _shutdown.Token).ConfigureAwait(false);
+            using var timer = new PeriodicTimer(TimeSpan.FromHours(24));
+            do
+            {
+                if (Settings.General.CheckForUpdates)
+                    await CheckForUpdatesAsync(background: true).ConfigureAwait(false);
+            }
+            while (await timer.WaitForNextTickAsync(_shutdown.Token).ConfigureAwait(false));
+        }
+        catch (OperationCanceledException)
+        {
+        }
+    }
+
+    /// <summary>
+    /// Looks for a newer release. A background check logs failures; one the user asked for throws them,
+    /// so the page can say what went wrong.
+    /// </summary>
+    public async Task<UpdateInfo?> CheckForUpdatesAsync(bool background = false)
+    {
+        using var checker = new UpdateChecker(CurrentVersion);
+        try
+        {
+            var found = await checker.CheckAsync(_shutdown.Token).ConfigureAwait(false);
+            Log.Info(found is null ? "Update check: up to date" : $"Update check: {found.Version} is available");
+            RunOnUi(() => SetUpdate(found, announce: background));
+            return found;
+        }
+        catch (Exception ex) when (background && ex is HttpRequestException or OperationCanceledException or System.Text.Json.JsonException)
+        {
+            Log.Warn($"Update check failed: {ex.Message}");
+            return null;
+        }
+    }
+
+    private void SetUpdate(UpdateInfo? update, bool announce)
+    {
+        LastUpdateCheck = DateTime.Now;
+        bool isNew = update is not null && update.Version != AvailableUpdate?.Version;
+        AvailableUpdate = update;
+        if (_tray is not null)
+        {
+            _tray.UpdateLabel = update is null ? null : Strings.TrayUpdate(update.Version);
+            if (isNew && announce)
+                _tray.ShowBalloon(Strings.UpdateBalloonTitle(update!.Version), Strings.UpdateBalloonText);
+        }
+        if (_settingsWindow?.CurrentPage == "about")
+            _settingsWindow.Refresh();
+    }
+
+    /// <summary>Downloads the setup, starts it in update mode and exits; the setup starts Swivurl again.</summary>
+    public async Task InstallUpdateAsync(UpdateInfo update, IProgress<double>? progress)
+    {
+        using var checker = new UpdateChecker(CurrentVersion);
+        string setup = await checker.DownloadAsync(update, progress, _shutdown.Token);
+        Log.Info($"Starting {setup} --update");
+        Process.Start(new ProcessStartInfo(setup, "--update") { UseShellExecute = false, WorkingDirectory = Path.GetDirectoryName(setup)! })?.Dispose();
+        Exit();
+    }
+
+    private void RunOnUi(Action action)
+    {
+        if (dispatcher.HasThreadAccess)
+            action();
+        else
+            dispatcher.TryEnqueue(() => action());
+    }
+
     private void CreateTray()
     {
         try
@@ -252,6 +341,8 @@ public sealed class AppHost(DispatcherQueue dispatcher)
             _tray.OpenRequested += () => Handle(new LaunchRequest());
             _tray.SettingsRequested += () => OpenSettings();
             _tray.ExitRequested += Exit;
+            _tray.UpdateRequested += () => OpenSettings("about");
+            _tray.UpdateLabel = AvailableUpdate is null ? null : Strings.TrayUpdate(AvailableUpdate.Version);
         }
         catch (Exception ex) when (ex is InvalidOperationException or System.ComponentModel.Win32Exception)
         {
