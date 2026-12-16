@@ -1,0 +1,50 @@
+# Pushing a tag like v2.1.0 builds both setups with that version and publishes a GitHub release.
+# The app's updater reads that release (UpdateChecker.DefaultFeed).
+name: Release
+
+on:
+  push:
+    tags: ['v*.*.*']
+
+permissions:
+  contents: write
+
+jobs:
+  build:
+    strategy:
+      matrix:
+        include:
+          - os: windows-latest
+            arch: x64
+          - os: windows-11-arm
+            arch: arm64
+    runs-on: ${{ matrix.os }}
+    steps:
+      - uses: actions/checkout@v4
+      - uses: actions/setup-dotnet@v4
+        with:
+          global-json-file: global.json
+      - name: Test
+        run: dotnet test --project tests/Swivurl.Core.Tests -c Release
+      - name: Build setup
+        shell: pwsh
+        run: |
+          $version = '${{ github.ref_name }}'.TrimStart('v')
+          ./build/publish.ps1 -Runtime win-${{ matrix.arch }} -Version $version
+      - uses: actions/upload-artifact@v4
+        with:
+          name: setup-${{ matrix.arch }}
+          path: artifacts/SwivurlSetup-*.exe
+
+  release:
+    needs: build
+    runs-on: ubuntu-latest
+    steps:
+      - uses: actions/download-artifact@v4
+        with:
+          path: setups
+          merge-multiple: true
+      - name: Publish release
+        env:
+          GH_TOKEN: ${{ github.token }}
+        run: gh release create "${{ github.ref_name }}" setups/*.exe --repo "${{ github.repository }}" --title "Swivurl ${{ github.ref_name }}" --generate-notes

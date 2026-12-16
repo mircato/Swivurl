@@ -1,0 +1,40 @@
+# Builds and tests every push and pull request on both architectures Swivurl ships for.
+name: CI
+
+on:
+  push:
+    branches: [main]
+  pull_request:
+
+permissions:
+  contents: read
+
+jobs:
+  test:
+    strategy:
+      fail-fast: false
+      matrix:
+        include:
+          - os: windows-latest
+            arch: x64
+          - os: windows-11-arm
+            arch: arm64
+    runs-on: ${{ matrix.os }}
+    name: Build and test (${{ matrix.arch }})
+    steps:
+      - uses: actions/checkout@v4
+      - uses: actions/setup-dotnet@v4
+        with:
+          global-json-file: global.json
+      - name: Build
+        run: dotnet build -c Release
+      - name: Test
+        run: dotnet test --project tests/Swivurl.Core.Tests -c Release --no-build
+      - name: Publish (checks Native AOT and the installer build)
+        shell: pwsh
+        run: ./build/publish.ps1 -Runtime win-${{ matrix.arch }}
+      - uses: actions/upload-artifact@v4
+        with:
+          name: SwivurlSetup-${{ matrix.arch }}
+          path: artifacts/SwivurlSetup-*.exe
+          retention-days: 14

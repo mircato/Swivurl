@@ -95,6 +95,21 @@ public class UpdateCheckerTests
     }
 
     [Fact]
+    public async Task No_release_yet_means_up_to_date()
+    {
+        Environment.SetEnvironmentVariable(UpdateChecker.FeedVariable, "https://api.github.com/repos/o/r/releases/latest");
+        try
+        {
+            using var checker = new UpdateChecker(Current, new FakeHandler(_ => new HttpResponseMessage(HttpStatusCode.NotFound)));
+            Assert.Null(await checker.CheckAsync(TestContext.Current.CancellationToken));
+        }
+        finally
+        {
+            Environment.SetEnvironmentVariable(UpdateChecker.FeedVariable, null);
+        }
+    }
+
+    [Fact]
     public async Task A_download_is_kept_only_when_size_and_checksum_match()
     {
         byte[] payload = [1, 2, 3, 4, 5];

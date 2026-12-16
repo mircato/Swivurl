@@ -18,11 +18,8 @@ public sealed record UpdateInfo(Version Version, string PageUrl, string Notes, s
 /// </summary>
 public sealed class UpdateChecker : IDisposable
 {
-    /// <summary>
-    /// The releases feed. Empty until the project has a public repository; set it to
-    /// https://api.github.com/repos/OWNER/REPO/releases/latest then.
-    /// </summary>
-    public const string DefaultFeed = "";
+    /// <summary>The project's latest GitHub release (drafts and pre-releases are never returned here).</summary>
+    public const string DefaultFeed = "https://api.github.com/repos/mircato/Swivurl/releases/latest";
 
     /// <summary>Overrides the feed, for testing against a local server.</summary>
     public const string FeedVariable = "SWIVURL_UPDATE_FEED";
@@ -57,6 +54,8 @@ public sealed class UpdateChecker : IDisposable
         using var cts = CancellationTokenSource.CreateLinkedTokenSource(cancellationToken);
         cts.CancelAfter(TimeSpan.FromSeconds(30));
         using var response = await _http.GetAsync(feed, cts.Token).ConfigureAwait(false);
+        if (response.StatusCode == System.Net.HttpStatusCode.NotFound)
+            return null; // GitHub's answer while the repository has no release yet
         response.EnsureSuccessStatusCode();
         await using var body = await response.Content.ReadAsStreamAsync(cts.Token).ConfigureAwait(false);
         var release = await JsonSerializer.DeserializeAsync(body, UpdateJsonContext.Default.GitHubRelease, cts.Token).ConfigureAwait(false);
