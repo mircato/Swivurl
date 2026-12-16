@@ -185,13 +185,25 @@ internal sealed partial class WrapPanel : Panel
     public double HorizontalSpacing { get; set; }
     public double VerticalSpacing { get; set; }
 
+    /// <summary>Gives every child the width of the widest one, so wrapped rows line up in columns.</summary>
+    public bool UniformWidth { get; set; }
+
+    private double _uniform;
+
+    private double ItemWidth(UIElement child) => UniformWidth ? _uniform : child.DesiredSize.Width;
+
     protected override Windows.Foundation.Size MeasureOverride(Windows.Foundation.Size available)
     {
         double x = 0, y = 0, line = 0, width = 0;
+        _uniform = 0;
         foreach (var child in Children)
         {
             child.Measure(new Windows.Foundation.Size(available.Width, double.PositiveInfinity));
-            var d = child.DesiredSize;
+            _uniform = Math.Max(_uniform, child.DesiredSize.Width);
+        }
+        foreach (var child in Children)
+        {
+            var d = new Windows.Foundation.Size(ItemWidth(child), child.DesiredSize.Height);
             if (x > 0 && x + d.Width > available.Width)
             {
                 y += line + VerticalSpacing;
@@ -209,7 +221,7 @@ internal sealed partial class WrapPanel : Panel
         double x = 0, y = 0, line = 0;
         foreach (var child in Children)
         {
-            var d = child.DesiredSize;
+            var d = new Windows.Foundation.Size(ItemWidth(child), child.DesiredSize.Height);
             if (x > 0 && x + d.Width > final.Width)
             {
                 y += line + VerticalSpacing;

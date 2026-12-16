@@ -79,10 +79,11 @@ internal static class GeneralPage
             T("Used by rules that apply on workdays or weekends.", "تستخدمها القواعد الخاصة بأيام العمل أو العطلة."),
             "",
             summary);
-        var days = new StackPanel { Orientation = Orientation.Horizontal, Spacing = 4 };
+        // Wraps onto a second line when the window is narrow or the day names are long.
+        var days = new WrapPanel { HorizontalSpacing = 16, VerticalSpacing = 4, UniformWidth = true };
         foreach (var day in OrderedWeek())
         {
-            var box = new CheckBox { Content = DayName(day), IsChecked = s.General.WeekendDays?.Contains(day) == true, MinWidth = 0, Margin = new Thickness(0, 0, 12, 0) };
+            var box = new CheckBox { Content = DayName(day), IsChecked = s.General.WeekendDays?.Contains(day) == true, MinWidth = 0 };
             box.Click += (_, _) =>
             {
                 var list = s.General.WeekendDays ??= [];
