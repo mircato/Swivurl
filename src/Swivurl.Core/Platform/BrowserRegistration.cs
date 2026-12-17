@@ -84,23 +84,28 @@ public static class BrowserRegistration
 public static partial class DefaultBrowserCheck
 {
     /// <summary>True when the user picked Swivurl for https links in Settings › Default apps.</summary>
+    /// <summary>
+    /// Both web schemes: with only https set, plain http links (still common in old mail and documents)
+    /// would go past Swivurl while it reported itself as the default.
+    /// </summary>
     public static bool IsSwivurlDefault() =>
-        string.Equals(CurrentHttpsProgId(), "SwivurlURL", StringComparison.OrdinalIgnoreCase);
+        string.Equals(CurrentProgId("https"), "SwivurlURL", StringComparison.OrdinalIgnoreCase) &&
+        string.Equals(CurrentProgId("http"), "SwivurlURL", StringComparison.OrdinalIgnoreCase);
 
     /// <summary>
-    /// Asks the shell which handler https uses now. Windows has moved where it stores this
+    /// Asks the shell which handler a web scheme uses now. Windows has moved where it stores this
     /// (UserChoice, then UserChoiceLatest with a ProgId subkey on newer builds), so the registry is
     /// only read when the shell call fails.
     /// </summary>
-    public static string? CurrentHttpsProgId()
+    public static string? CurrentProgId(string scheme)
     {
         const uint ASSOCF_IS_PROTOCOL = 0x1000, ASSOCSTR_PROGID = 20;
         var buffer = new char[256];
         uint length = (uint)buffer.Length;
-        if (AssocQueryStringW(ASSOCF_IS_PROTOCOL, ASSOCSTR_PROGID, "https", null, buffer, ref length) == 0 && length > 1)
+        if (AssocQueryStringW(ASSOCF_IS_PROTOCOL, ASSOCSTR_PROGID, scheme, null, buffer, ref length) == 0 && length > 1)
             return new string(buffer, 0, (int)length - 1);
 
-        const string root = @"Software\Microsoft\Windows\Shell\Associations\UrlAssociations\https\";
+        string root = $@"Software\Microsoft\Windows\Shell\Associations\UrlAssociations\{scheme}\";
         foreach (var path in new[] { root + @"UserChoiceLatest\ProgId", root + "UserChoiceLatest", root + "UserChoice" })
         {
             using var key = Registry.CurrentUser.OpenSubKey(path);

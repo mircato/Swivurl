@@ -69,7 +69,7 @@ public static class UrlRewriter
         string literalScheme = colon > 0 && !replacement[..colon].Contains('$') ? replacement[..colon] : "";
 
         if (literalScheme.Length > 0)
-            return uri.Scheme.Equals(literalScheme, StringComparison.OrdinalIgnoreCase) && uri.Scheme != Uri.UriSchemeFile;
+            return uri.Scheme.Equals(literalScheme, StringComparison.OrdinalIgnoreCase) && !Launching.LaunchCommandBuilder.IsBlockedScheme(uri.Scheme);
 
         return uri.Scheme == Uri.UriSchemeHttp || uri.Scheme == Uri.UriSchemeHttps;
     }
@@ -85,8 +85,9 @@ public static class UrlRewriter
                 Pattern = ZoomPattern,
                 Replacement = "zoommtg://zoom.us/join?confno=$1&pwd=$2" },
         new() { Name = "Teams meeting → desktop app", Enabled = false,
-                Pattern = @"^https?://teams\.microsoft\.com/l/meetup-join/(.*)$",
-                Replacement = "msteams://teams.microsoft.com/l/meetup-join/$1" },
+                // Old invitations (l/meetup-join/…) and the newer short ones (meet/<id>?p=…).
+                Pattern = @"^https?://teams\.microsoft\.com/((?:l/meetup-join|meet)/.*)$",
+                Replacement = "msteams://teams.microsoft.com/$1" },
         new() { Name = "Reddit → old.reddit.com", Enabled = false,
                 Pattern = @"^https?://(?:www\.)?reddit\.com/(.*)$",
                 Replacement = "https://old.reddit.com/$1" },

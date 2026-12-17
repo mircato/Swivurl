@@ -12,12 +12,16 @@ public static class WindowAppearance
 {
     public static void Apply(Window window, Grid root, AppearanceSettings appearance)
     {
-        root.RequestedTheme = appearance.Theme switch
+        Track(window, root, appearance);
+        bool dark = appearance.Theme switch
         {
-            ThemeMode.Light => ElementTheme.Light,
-            ThemeMode.Dark => ElementTheme.Dark,
-            _ => ElementTheme.Default,
+            ThemeMode.Dark => true,
+            ThemeMode.Light => false,
+            _ => SystemIsDark(),
         };
+        // "Same as Windows" is set explicitly too: the app's own idea of the system theme is read once at
+        // start, so switching Windows between light and dark left open windows half in the old theme.
+        root.RequestedTheme = dark ? ElementTheme.Dark : ElementTheme.Light;
 
         // Reuse the current backdrop when it already matches: replacing it makes the window flash.
         window.SystemBackdrop = appearance.Backdrop switch
@@ -34,12 +38,6 @@ public static class WindowAppearance
         else
             root.Background = new SolidColorBrush(Colors.Transparent);
 
-        bool dark = appearance.Theme switch
-        {
-            ThemeMode.Dark => true,
-            ThemeMode.Light => false,
-            _ => Application.Current.RequestedTheme == ApplicationTheme.Dark,
-        };
         Interop.WindowFrame.Apply(WinRT.Interop.WindowNative.GetWindowHandle(window), dark, appearance.Backdrop switch
         {
             BackdropKind.Mica => Interop.WindowFrame.Backdrop.Mica,
@@ -47,5 +45,51 @@ public static class WindowAppearance
             BackdropKind.Acrylic => Interop.WindowFrame.Backdrop.Acrylic,
             _ => Interop.WindowFrame.Backdrop.Solid,
         });
+    }
+
+    // ---------------- following Windows' light/dark setting while windows are open ----------------
+
+    private static readonly Windows.UI.ViewManagement.UISettings UiSettings = new();
+    private static readonly List<(WeakReference<Window> Window, Grid Root, AppearanceSettings Appearance)> Open = [];
+    private static bool s_listening;
+
+    private static bool SystemIsDark()
+    {
+        var background = UiSettings.GetColorValue(Windows.UI.ViewManagement.UIColorType.Background);
+        return background.R + background.G + background.B < 3 * 128;
+    }
+
+    private static void Track(Window window, Grid root, AppearanceSettings appearance)
+    {
+        lock (Open)
+        {
+            Open.RemoveAll(e => !e.Window.TryGetTarget(out var w) || ReferenceEquals(w, window));
+            Open.Add((new WeakReference<Window>(window), root, appearance));
+            if (s_listening)
+                return;
+            s_listening = true;
+        }
+        UiSettings.ColorValuesChanged += (_, _) => OnSystemColorsChanged();
+    }
+
+    /// <summary>Raised on a background thread; each window redraws on its own.</summary>
+    private static void OnSystemColorsChanged()
+    {
+        List<(WeakReference<Window> Window, Grid Root, AppearanceSettings Appearance)> open;
+        lock (Open)
+            open = [.. Open];
+        foreach (var (reference, root, appearance) in open)
+        {
+            if (appearance.Theme != ThemeMode.System || !reference.TryGetTarget(out var window))
+                continue;
+            window.DispatcherQueue?.TryEnqueue(() =>
+            {
+                try { Apply(window, root, appearance); }
+                catch (Exception ex) when (ex is InvalidOperationException or System.Runtime.InteropServices.COMException)
+                {
+                    // the window closed in the meantime
+                }
+            });
+        }
     }
 }

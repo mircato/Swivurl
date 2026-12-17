@@ -26,6 +26,16 @@ public class UrlRewriterTests
         Assert.Equal(expected, UrlRewriter.Rewrite(link, rules).Url);
     }
 
+    [Theory]
+    [InlineData("https://teams.microsoft.com/l/meetup-join/19%3ameeting_x%40thread.v2/0?context=y", "msteams://teams.microsoft.com/l/meetup-join/19%3ameeting_x%40thread.v2/0?context=y")]
+    [InlineData("https://teams.microsoft.com/meet/2345678901?p=AbCdEf", "msteams://teams.microsoft.com/meet/2345678901?p=AbCdEf")]
+    public void Teams_template_handles_old_and_new_meeting_links(string link, string expected)
+    {
+        var rules = UrlRewriter.Templates();
+        rules.ForEach(r => r.Enabled = true);
+        Assert.Equal(expected, UrlRewriter.Rewrite(link, rules).Url);
+    }
+
     [Fact]
     public void Only_the_first_match_is_replaced_and_the_text_around_it_kept()
     {

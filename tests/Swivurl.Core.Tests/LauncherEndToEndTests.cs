@@ -9,6 +9,8 @@ namespace Swivurl.Core.Tests;
 /// Runs the real Swivurl.exe launcher in a separate process with its data folder redirected to a temp
 /// directory. A stub executable plays the browser and records the exact argv it received.
 /// </summary>
+// Starts processes that inherit this one's environment, which UpdateCheckerTests changes.
+[Collection(ProcessEnvironment.Name)]
 public sealed class LauncherEndToEndTests : IDisposable
 {
     private readonly string _data = Directory.CreateTempSubdirectory("swivurl-e2e-").FullName;
@@ -18,7 +20,8 @@ public sealed class LauncherEndToEndTests : IDisposable
     public LauncherEndToEndTests()
     {
         _stubOut = Path.Combine(_data, "stub-args.txt");
-        _stub = new BrowserEntry { Id = "stub", Name = "Stub Browser", ExecutablePath = FindBuilt("tests/TestBrowserStub", "TestBrowserStub.exe") };
+        // The stub is no browser Swivurl knows, so it says how it opens a private window, as a user would.
+        _stub = new BrowserEntry { Id = "stub", Name = "Stub Browser", ExecutablePath = FindBuilt("tests/TestBrowserStub", "TestBrowserStub.exe"), PrivateArgument = "--incognito" };
     }
 
     public void Dispose()
@@ -241,9 +244,14 @@ public sealed class LauncherEndToEndTests : IDisposable
         Assert.NotNull(dir);
 
         string bin = Path.Combine(dir.FullName, projectDir, "bin");
+        char sep = Path.DirectorySeparatorChar;
+        // The build of the same configuration as these tests (a stale Release copy must not be tested
+        // after a Debug build), newest first; another configuration only if that one was never built.
+        string configuration = AppContext.BaseDirectory.Contains($"{sep}Release{sep}") ? "Release" : "Debug";
         var exe = Directory.EnumerateFiles(bin, exeName, SearchOption.AllDirectories)
-            .Where(f => !f.Contains($"{Path.DirectorySeparatorChar}publish{Path.DirectorySeparatorChar}"))
-            .OrderByDescending(File.GetLastWriteTimeUtc)
+            .Where(f => !f.Contains($"{sep}publish{sep}"))
+            .OrderByDescending(f => f.Contains($"{sep}{configuration}{sep}"))
+            .ThenByDescending(File.GetLastWriteTimeUtc)
             .FirstOrDefault();
         Assert.True(exe is not null, $"{exeName} not built under {bin}");
         return exe;

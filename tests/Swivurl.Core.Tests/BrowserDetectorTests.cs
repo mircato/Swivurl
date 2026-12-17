@@ -60,9 +60,9 @@ public class BrowserDetectorTests
 
     [Theory]
     [InlineData(@"C:\Program Files\Opera\launcher.exe", "--private")]
-    [InlineData(@"C:\Games\SomeGame\launcher.exe", "--incognito")]
+    [InlineData(@"C:\Games\SomeGame\launcher.exe", null)]
     [InlineData(@"C:\Users\me\AppData\Local\Yandex\YandexBrowser\Application\browser.exe", "--incognito")]
-    public void Generic_file_names_are_recognized_by_folder(string exe, string privateArg)
+    public void Generic_file_names_are_recognized_by_folder(string exe, string? privateArg)
     {
         Assert.Equal(privateArg, Launching.BrowserKind.DefaultPrivateArgument(exe));
         Assert.Equal(exe.Contains("Games") ? Launching.BrowserFamily.Unknown : Launching.BrowserFamily.Chromium, Launching.BrowserKind.FamilyOf(exe));

@@ -84,6 +84,19 @@ public sealed class StorageTests : IDisposable
         Assert.Throws<System.Text.Json.JsonException>(() => SettingsStore.ParseExported("null"));
 
     [Fact]
+    public void Settings_from_a_newer_version_are_copied_once_before_this_version_saves_over_them()
+    {
+        string path = Path.Combine(_dir, "s.json");
+        File.WriteAllText(path, """{ "schemaVersion": 99, "rules": [], "someNewFeature": { "on": true } }""");
+        var store = new SettingsStore(path);
+        store.Save(store.Load());
+        store.Save(store.Load()); // a second load must not replace the copy with the downgraded file
+        string copy = path + ".from-version-99";
+        Assert.True(File.Exists(copy));
+        Assert.Contains("someNewFeature", File.ReadAllText(copy));
+    }
+
+    [Fact]
     public void Old_zoom_template_is_upgraded_on_load()
     {
         string path = Path.Combine(_dir, "s.json");

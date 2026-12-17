@@ -25,12 +25,19 @@ public static class BrowserKind
         ["mullvadbrowser"] = (BrowserFamily.Firefox, "-private-window"),
     };
 
+    /// <summary>A process or file name (without ".exe") of a browser Swivurl knows.</summary>
+    public static bool IsKnownName(string name) => Known.ContainsKey(name);
+
     public static BrowserFamily FamilyOf(string executablePath) =>
         Lookup(executablePath) is { } k ? k.Family : BrowserFamily.Unknown;
 
-    /// <summary>Unknown browsers get the Chromium switch, the most common engine.</summary>
-    public static string DefaultPrivateArgument(string executablePath) =>
-        Lookup(executablePath) is { } k ? k.PrivateArg : "--incognito";
+    /// <summary>
+    /// The private-window switch of a known browser; null for one Swivurl does not know. Guessing the
+    /// Chromium switch for those could make an unrelated program misread it (or open a normal window
+    /// while the user believes it is private), so the user sets it in the browser's settings instead.
+    /// </summary>
+    public static string? DefaultPrivateArgument(string executablePath) =>
+        Lookup(executablePath)?.PrivateArg;
 
     /// <summary>
     /// Generic file names are recognized by their folder only: Opera starts from "launcher.exe" and Yandex

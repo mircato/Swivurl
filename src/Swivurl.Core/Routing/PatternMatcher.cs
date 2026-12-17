@@ -94,7 +94,8 @@ public static class PatternMatcher
         if (host.StartsWith("www.", StringComparison.OrdinalIgnoreCase))
             host = host[4..];
 
-        if (!HostMatches(uri.IdnHost, host) && !HostMatches(uri.Host, host))
+        if (!HostMatches(uri.IdnHost, host) && !HostMatches(uri.Host, host) &&
+            !(AsciiHost(host) is { } ascii && HostMatches(uri.IdnHost, ascii)))
             return false;
         if (parts.Port is { } port && uri.Port != port)
             return false;
@@ -123,6 +124,18 @@ public static class PatternMatcher
                 return false;
         }
         return true;
+    }
+
+    /// <summary>
+    /// "مثال.مصر" as its xn-- form, so a rule written in letters also matches a link written in xn-- form.
+    /// Null when the host is plain ASCII already or not a valid name. Keeps a leading "*.".
+    /// </summary>
+    private static string? AsciiHost(string host)
+    {
+        if (host.All(char.IsAscii))
+            return null;
+        string prefix = host.StartsWith("*.", StringComparison.Ordinal) ? "*." : "";
+        return Uri.TryCreate("http://" + host[prefix.Length..] + "/", UriKind.Absolute, out var u) ? prefix + u.IdnHost : null;
     }
 
     private static string Unescape(string s)
@@ -170,6 +183,10 @@ public static class PatternMatcher
         string hostRegex = Glob(hasPort ? hostGlob : hostGlobNoPort, questionIsWildcard);
         bool hostOk = RegexMatch(hasPort ? $"{uri.Host}:{uri.Port}" : uri.Host, hostRegex) ||
                       RegexMatch(hasPort ? $"{uri.IdnHost}:{uri.Port}" : uri.IdnHost, hostRegex);
+        // "*.مثال.مصر" against a link written in xn-- form.
+        if (!hostOk && AsciiHost(hostGlobNoPort) is { } asciiGlob)
+            hostOk = RegexMatch(hasPort ? $"{uri.IdnHost}:{uri.Port}" : uri.IdnHost,
+                                Glob(hasPort ? asciiGlob + hostGlob[colon..] : asciiGlob, questionIsWildcard));
         if (!hostOk)
             return false;
         if (pathGlob.Length == 0)

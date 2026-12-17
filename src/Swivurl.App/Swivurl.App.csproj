@@ -8,7 +8,9 @@
     <!-- Needed for unpackaged publish to include the .pri resource index and compiled XAML (.xbf). -->
     <EnableMsixTooling>true</EnableMsixTooling>
     <WindowsAppSDKSelfContained>true</WindowsAppSDKSelfContained>
-    <RuntimeIdentifier>win-x64</RuntimeIdentifier>
+    <!-- The machine's own architecture unless one is asked for (publish.ps1 -Runtime): an Arm64 build
+         machine then builds and tests the Arm64 app instead of an emulated x64 one. -->
+    <RuntimeIdentifier Condition="'$(RuntimeIdentifier)' == ''">win-$([System.Runtime.InteropServices.RuntimeInformation]::OSArchitecture.ToString().ToLowerInvariant())</RuntimeIdentifier>
     <ApplicationManifest>app.manifest</ApplicationManifest>
     <ApplicationIcon>Assets\Swivurl.ico</ApplicationIcon>
     <AllowUnsafeBlocks>true</AllowUnsafeBlocks>

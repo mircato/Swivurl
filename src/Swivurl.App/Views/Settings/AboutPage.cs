@@ -27,35 +27,35 @@ internal static class AboutPage
 
         page.Children.Add(Ui.Section(T("Files", "الملفات")));
         page.Children.Add(Ui.Card(T("Settings file", "ملف الإعدادات"), null, "",
-            Ui.Button(T("Open folder", "فتح المجلد"), () => OpenFolder(AppPaths.RoamingDir))));
+            Ui.Button(T("Open folder", "فتح المجلد"), () => OpenFolder(w, AppPaths.RoamingDir))));
         page.Children.Add(Ui.Card(T("Logs", "السجلات التقنية"), T("Attach these when reporting a problem.", "أرفقها عند الإبلاغ عن مشكلة."), "",
-            Ui.Button(T("Open folder", "فتح المجلد"), () => OpenFolder(AppPaths.LogDir))));
+            Ui.Button(T("Open folder", "فتح المجلد"), () => OpenFolder(w, AppPaths.LogDir))));
 
         page.Children.Add(Ui.Section(T("Uninstall", "إلغاء التثبيت")));
         page.Children.Add(Ui.Card(
-            T("Remove Swivurl from Windows", "إزالة Swivurl من Windows"),
-            T("Unregisters it as a browser and removes the startup entry. Your settings are kept.", "يلغي تسجيله كمتصفح ويحذف التشغيل التلقائي. تبقى إعداداتك."),
-            "",
-            Ui.Button(T("Remove", "إزالة"), async () =>
+            T("Uninstall Swivurl", "إلغاء تثبيت Swivurl"),
+            T("Removes the program, its shortcuts and its registration as a browser. Your settings are kept, in case you reinstall.",
+              "يحذف البرنامج واختصاراته وتسجيله كمتصفح. تبقى إعداداتك في حال أعدت التثبيت."),
+            "",
+            Ui.Button(T("Uninstall", "إلغاء التثبيت"), () =>
             {
-                if (!await w.ConfirmAsync(T("Remove Swivurl from Windows?", "إزالة Swivurl من Windows؟"),
-                        T("Pick another default browser in Windows Settings afterwards.", "اختر متصفحًا افتراضيًا آخر من إعدادات Windows بعد ذلك."), T("Remove", "إزالة")))
+                // The launcher does the real uninstall (the same one as Windows Settings → Installed apps),
+                // asks first, and closes this app before removing the files.
+                if (!File.Exists(AppHost.LauncherPath))
+                {
+                    w.Notify(Strings.LauncherMissing, InfoBarSeverity.Error);
                     return;
+                }
                 try
                 {
-                    if (!AppPaths.IsRedirected)
-                    {
-                        BrowserRegistration.Unregister();
-                        StartupRegistration.ForCurrentUser().Set(false, AppHost.AppPath);
-                    }
-                    w.Settings.General.LaunchAtStartup = false;
-                    w.Save();
-                    w.Notify(T("Swivurl was removed from Windows.", "تمت إزالة Swivurl من Windows."));
+                    var psi = new ProcessStartInfo(AppHost.LauncherPath) { UseShellExecute = false };
+                    psi.ArgumentList.Add("--uninstall");
+                    Process.Start(psi)?.Dispose();
                 }
-                catch (Exception ex) when (ex is UnauthorizedAccessException or IOException or System.Security.SecurityException)
+                catch (System.ComponentModel.Win32Exception ex)
                 {
-                    Log.Error("Unregister failed", ex);
-                    w.Notify(ex.Message, InfoBarSeverity.Error);
+                    Log.Error("Could not start the uninstaller", ex);
+                    w.Notify(T("The uninstaller could not be started.", "تعذّر تشغيل أداة إلغاء التثبيت."), InfoBarSeverity.Error);
                 }
             })));
         return page;
@@ -103,7 +103,7 @@ internal static class AboutPage
                 catch (Exception ex) when (ex is HttpRequestException or IOException or InvalidDataException or UnauthorizedAccessException or OperationCanceledException or System.ComponentModel.Win32Exception)
                 {
                     Log.Error("Update failed", ex);
-                    w.Notify(T($"The update could not be installed: {ex.Message}", $"تعذر تثبيت التحديث: {ex.Message}"), InfoBarSeverity.Error);
+                    w.Notify(T($"The update could not be installed: {Reason(ex)}", $"تعذر تثبيت التحديث: {Reason(ex)}"), InfoBarSeverity.Error);
                     install.IsEnabled = true;
                     progress.Visibility = Visibility.Collapsed;
                 }
@@ -122,8 +122,10 @@ internal static class AboutPage
         }
         else
         {
-            string status = host.LastUpdateCheck is { } at
-                ? T($"You have the latest version. Last checked {at.ToString("t", Strings.Culture)}.", $"لديك أحدث إصدار. آخر فحص {at.ToString("t", Strings.Culture)}.")
+            DateTime? at = host.LastUpdateCheck ?? AppHost.LastUpToDateCheck()?.ToLocalTime();
+            string when = at is not { } t ? "" : t.Date == DateTime.Today ? t.ToString("t", Strings.Culture) : t.ToString("d MMM, t", Strings.Culture);
+            string status = at is not null
+                ? T($"You have the latest version. Last checked {when}.", $"لديك أحدث إصدار. آخر فحص {when}.")
                 : T("Not checked yet.", "لم يتم الفحص بعد.");
             Button? check = null;
             var ring = new ProgressRing { Width = 16, Height = 16, IsActive = false, Visibility = Visibility.Collapsed };
@@ -143,7 +145,7 @@ internal static class AboutPage
                 catch (Exception ex) when (ex is HttpRequestException or OperationCanceledException or System.Text.Json.JsonException)
                 {
                     Log.Warn($"Update check failed: {ex.Message}");
-                    w.Notify(T($"Could not check for updates: {ex.Message}", $"تعذر البحث عن تحديثات: {ex.Message}"), InfoBarSeverity.Error);
+                    w.Notify(T($"Could not check for updates: {Reason(ex)}", $"تعذر البحث عن تحديثات: {Reason(ex)}"), InfoBarSeverity.Error);
                     check.IsEnabled = true;
                     ring.IsActive = false;
                     ring.Visibility = Visibility.Collapsed;
@@ -151,13 +153,23 @@ internal static class AboutPage
             });
             var actions = Ui.Row(ring, check);
             actions.Spacing = 10;
-            return Ui.Card(T("Swivurl is up to date", "Swivurl محدَّث"), status, "\uE895", actions);
+            return Ui.Card(at is not null ? T("Swivurl is up to date", "Swivurl محدَّث") : T("Updates", "التحديثات"), status, "\uE895", actions);
         }
     }
 
-    private static void OpenFolder(string path)
+    private static void OpenFolder(SettingsWindow w, string path)
     {
-        Directory.CreateDirectory(path);
-        Process.Start(new ProcessStartInfo("explorer.exe", $"\"{path}\"") { UseShellExecute = false })?.Dispose();
+        try
+        {
+            Directory.CreateDirectory(path);
+            var psi = new ProcessStartInfo("explorer.exe") { UseShellExecute = false };
+            psi.ArgumentList.Add(path);
+            Process.Start(psi)?.Dispose();
+        }
+        catch (Exception ex) when (ex is IOException or UnauthorizedAccessException or System.ComponentModel.Win32Exception)
+        {
+            Log.Warn($"Could not open a folder: {ex.Message}");
+            w.Notify(T($"The folder could not be opened: {path}", $"تعذّر فتح المجلد: {path}"), InfoBarSeverity.Error);
+        }
     }
 }

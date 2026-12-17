@@ -16,7 +16,7 @@ public sealed class StartupAndTransferTests : IDisposable
     [Fact]
     public void Startup_entry_is_written_with_tray_flag_and_removed()
     {
-        var reg = new StartupRegistration(Registry.CurrentUser, _testKey);
+        var reg = new StartupRegistration(Registry.CurrentUser, _testKey, _testKey + @"\Approved");
         const string app = @"C:\Apps\Swivurl\Swivurl.App.exe";
 
         Assert.False(reg.IsEnabled(app));
@@ -29,6 +29,23 @@ public sealed class StartupAndTransferTests : IDisposable
         reg.Set(false, app);
         reg.Set(false, app); // idempotent
         Assert.False(reg.IsEnabled(app));
+    }
+
+    [Fact]
+    public void Startup_turned_off_in_Task_Manager_is_seen_and_cleared_when_turned_on_again()
+    {
+        string approved = _testKey + @"\Approved";
+        var reg = new StartupRegistration(Registry.CurrentUser, _testKey, approved);
+        const string app = @"C:\Apps\Swivurl\Swivurl.App.exe";
+        reg.Set(true, app);
+        Assert.False(reg.IsDisabledByUser());
+
+        using (var key = Registry.CurrentUser.CreateSubKey(approved))
+            key.SetValue(StartupRegistration.ValueName, new byte[] { 3, 0, 0, 0, 0, 0, 0, 0, 0, 0, 0, 0 }, RegistryValueKind.Binary);
+        Assert.True(reg.IsDisabledByUser());
+
+        reg.Set(true, app);
+        Assert.False(reg.IsDisabledByUser());
     }
 
     [Fact]

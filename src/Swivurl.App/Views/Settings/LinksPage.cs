@@ -49,14 +49,23 @@ internal static class LinksPage
             "غيّر الرابط قبل توجيهه، مثل فتح اجتماعات Zoom وTeams في تطبيقاتها بدل المتصفح."), secondary: true));
 
         var templates = new MenuFlyout();
-        foreach (var template in UrlRewriter.Templates())
+        string[] templateNames =
+        [
+            T("Zoom → desktop app", "Zoom ← تطبيق سطح المكتب"),
+            T("Teams meeting → desktop app", "اجتماع Teams ← تطبيق سطح المكتب"),
+            T("Reddit → old.reddit.com", "Reddit ← old.reddit.com"),
+        ];
+        var templateRules = UrlRewriter.Templates();
+        for (int i = 0; i < templateRules.Count; i++)
         {
-            var item = new MenuFlyoutItem { Text = template.Name };
-            string name = template.Name;
+            int index = i;
+            string name = index < templateNames.Length ? templateNames[index] : templateRules[index].Name;
+            var item = new MenuFlyoutItem { Text = name };
             item.Click += (_, _) =>
             {
                 // A fresh copy each time, switched on: choosing a template means wanting it.
-                var rule = UrlRewriter.Templates().First(t => t.Name == name);
+                var rule = UrlRewriter.Templates()[index];
+                rule.Name = name;
                 rule.Enabled = true;
                 s.RewriteRules.Add(rule);
                 w.Save();
@@ -76,7 +85,7 @@ internal static class LinksPage
 
         foreach (var rule in s.RewriteRules)
         {
-            var description = Ui.Column(2, Ui.Ltr(rule.Pattern), Ui.Ltr($"{Arrow} {rule.Replacement}"));
+            var description = Ui.Column(2, Ui.Ltr(rule.Pattern), Ui.Ltr($"{LtrArrow} {rule.Replacement}"));
             page.Children.Add(new CommunityToolkit.WinUI.Controls.SettingsCard
             {
                 Header = rule.Name.Length > 0 ? rule.Name : rule.Pattern,
@@ -84,7 +93,12 @@ internal static class LinksPage
                 Content = Ui.Row(Ui.Toggle(rule.Enabled, on => { rule.Enabled = on; w.Save(); }),
                     Ui.ListActions(s.RewriteRules, rule, () => { w.Save(); w.Refresh(); },
                         edit: async () => { if (await EditRewriteAsync(w, rule)) { w.Save(); w.Refresh(); } },
-                        delete: () => { s.RewriteRules.Remove(rule); w.Save(); w.Refresh(); })),
+                        delete: async () =>
+                        {
+                            if (!await w.ConfirmAsync(T("Delete this rule?", "حذف هذه القاعدة؟"), rule.Name.Length > 0 ? rule.Name : rule.Pattern, Delete))
+                                return;
+                            s.RewriteRules.Remove(rule); w.Save(); w.Refresh();
+                        })),
             });
         }
 
@@ -107,11 +121,16 @@ internal static class LinksPage
             page.Children.Add(new CommunityToolkit.WinUI.Controls.SettingsCard
             {
                 Header = rule.Name.Length > 0 ? rule.Name : rule.Extensions,
-                Description = Ui.Column(2, Ui.Ltr(rule.Extensions), Ui.Ltr($"{Arrow} {rule.AppPath}")),
+                Description = Ui.Column(2, Ui.Ltr(rule.Extensions), Ui.Ltr($"{LtrArrow} {rule.AppPath}")),
                 Content = Ui.Row(Ui.Toggle(rule.Enabled, on => { rule.Enabled = on; w.Save(); }),
                     Ui.ListActions(s.FileRules, rule, () => { w.Save(); w.Refresh(); },
                         edit: async () => { if (await EditFileRuleAsync(w, rule)) { w.Save(); w.Refresh(); } },
-                        delete: () => { s.FileRules.Remove(rule); w.Save(); w.Refresh(); })),
+                        delete: async () =>
+                        {
+                            if (!await w.ConfirmAsync(T("Delete this rule?", "حذف هذه القاعدة؟"), rule.Name.Length > 0 ? rule.Name : rule.Extensions, Delete))
+                                return;
+                            s.FileRules.Remove(rule); w.Save(); w.Refresh();
+                        })),
             });
         }
 
@@ -148,7 +167,7 @@ internal static class LinksPage
                 var result = UrlRewriter.Rewrite(sample.Text.Trim(), new[] { test });
                 output.Text = result.Rule is null
                     ? T("No change (no match, or the result is not allowed)", "بدون تغيير (لا تطابق، أو النتيجة غير مسموحة)")
-                    : $"{Arrow} {result.Url}";
+                    : $"{LtrArrow} {result.Url}";
             }
         }
         pattern.TextChanged += (_, _) => Update();
@@ -156,7 +175,7 @@ internal static class LinksPage
         sample.TextChanged += (_, _) => Update();
         Update();
 
-        if (await dialog.ShowAsync() != ContentDialogResult.Primary)
+        if (await w.ShowDialogAsync(dialog) != ContentDialogResult.Primary)
             return false;
         rule.Name = name.Text.Trim();
         rule.Pattern = pattern.Text;
@@ -177,13 +196,16 @@ internal static class LinksPage
 
         var form = Ui.Column(12, name, extensions, app, browse, args);
         form.MinWidth = 440;
+        var problem = Ui.ProgramProblemText();
+        form.Children.Add(problem);
         var dialog = w.Dialog(T("Open files with an app", "فتح الملفات بتطبيق"), form, Strings.Save);
-        void Validate() => dialog.IsPrimaryButtonEnabled = extensions.Text.Trim().Length > 0 && app.Text.Trim().Length > 0;
+        void Validate() => dialog.IsPrimaryButtonEnabled = extensions.Text.Trim().Length > 0 && app.Text.Trim().Length > 0
+            && Ui.ShowProgramProblem(problem, app.Text);
         extensions.TextChanged += (_, _) => Validate();
         app.TextChanged += (_, _) => Validate();
         Validate();
 
-        if (await dialog.ShowAsync() != ContentDialogResult.Primary)
+        if (await w.ShowDialogAsync(dialog) != ContentDialogResult.Primary)
             return false;
         rule.Name = name.Text.Trim();
         rule.Extensions = extensions.Text.Trim();

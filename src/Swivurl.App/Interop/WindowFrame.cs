@@ -12,6 +12,7 @@ namespace Swivurl.App.Interop;
 internal static partial class WindowFrame
 {
     private const int DWMWA_USE_IMMERSIVE_DARK_MODE = 20;
+    private const int DWMWA_USE_IMMERSIVE_DARK_MODE_OLD_BUILDS = 19;
     private const int DWMWA_CAPTION_COLOR = 35;
     private const int DWMWA_SYSTEMBACKDROP_TYPE = 38;
     private const uint DWMWA_COLOR_DEFAULT = 0xFFFFFFFF;
@@ -24,7 +25,13 @@ internal static partial class WindowFrame
         _ = DwmExtendFrameIntoClientArea(hwnd, ref margins);
 
         int darkValue = dark ? 1 : 0;
-        _ = DwmSetWindowAttribute(hwnd, DWMWA_USE_IMMERSIVE_DARK_MODE, ref darkValue, sizeof(int));
+        // Windows 10 before 20H1 knew the dark title bar as attribute 19.
+        int darkAttribute = OperatingSystem.IsWindowsVersionAtLeast(10, 0, 19041) ? DWMWA_USE_IMMERSIVE_DARK_MODE : DWMWA_USE_IMMERSIVE_DARK_MODE_OLD_BUILDS;
+        _ = DwmSetWindowAttribute(hwnd, darkAttribute, ref darkValue, sizeof(int));
+
+        // The backdrop and caption colour attributes exist from Windows 11 (build 22000); Windows 10 keeps its plain frame.
+        if (!OperatingSystem.IsWindowsVersionAtLeast(10, 0, 22000))
+            return;
 
         int type = (int)backdrop;
         _ = DwmSetWindowAttribute(hwnd, DWMWA_SYSTEMBACKDROP_TYPE, ref type, sizeof(int));

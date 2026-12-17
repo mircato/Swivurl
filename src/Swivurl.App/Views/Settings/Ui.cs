@@ -27,6 +27,41 @@ internal static class Ui
     /// Text in the window's direction. UseFlowDirection matters in Arabic: lines that begin with a Latin
     /// word ("Microsoft Edge · من …") would otherwise be laid out left-to-right and read backwards.
     /// </summary>
+    /// <summary>Warning under a program field; filled by <see cref="ShowProgramProblem"/>.</summary>
+    public static TextBlock ProgramProblemText()
+    {
+        var text = Themed<TextBlock>("TextBlock", ("Foreground", "SystemFillColorCriticalBrush"));
+        text.TextWrapping = TextWrapping.Wrap;
+        text.Visibility = Visibility.Collapsed;
+        return text;
+    }
+
+    /// <summary>
+    /// An element whose brushes are {ThemeResource} references, as in XAML. Looking a brush up in
+    /// Application.Current.Resources from code gets Windows' theme, so a window set to the other theme
+    /// in Swivurl's settings would show it in the wrong colours.
+    /// </summary>
+    public static T Themed<T>(string tag, params (string Property, string Key)[] brushes) where T : FrameworkElement
+    {
+        string attributes = string.Concat(brushes.Select(b => $" {b.Property}=\"{{ThemeResource {b.Key}}}\""));
+        return (T)Microsoft.UI.Xaml.Markup.XamlReader.Load(
+            $"<{tag} xmlns=\"http://schemas.microsoft.com/winfx/2006/xaml/presentation\"{attributes} />");
+    }
+
+    /// <summary>Shows why the program cannot open links; true when it can.</summary>
+    public static bool ShowProgramProblem(TextBlock warning, string? path)
+    {
+        var problem = Swivurl.Core.Launching.LaunchCommandBuilder.ProblemWith(path);
+        warning.Text = problem switch
+        {
+            Swivurl.Core.Launching.ProgramProblem.Swivurl => Strings.T("This is Swivurl itself: it would send the link back to Swivurl, again and again.", "هذا هو Swivurl نفسه: سيعيد الرابط إلى Swivurl مرة بعد مرة."),
+            Swivurl.Core.Launching.ProgramProblem.Script => Strings.T("Batch files (.bat, .cmd) can't open links safely: characters in a link could run commands. Choose the program itself.", "لا يمكن لملفات .bat و .cmd فتح الروابط بأمان: قد تُنفَّذ أحرف في الرابط كأوامر. اختر البرنامج نفسه."),
+            _ => "",
+        };
+        warning.Visibility = warning.Text.Length > 0 ? Visibility.Visible : Visibility.Collapsed;
+        return warning.Text.Length == 0;
+    }
+
     public static TextBlock Text(string text, bool secondary = false, double size = 14) => new()
     {
         Text = text,
@@ -153,19 +188,33 @@ internal static class Ui
         FlowDirection = ltr ? FlowDirection.LeftToRight : Strings.Flow,
     };
 
-    /// <summary>A text box whose value is saved when the user leaves it, not on every key press.</summary>
+    /// <summary>
+    /// A text box whose value is saved once typing pauses, on Enter and when the user leaves it, not on
+    /// every key press. The pause matters: closing the window does not always move the focus first.
+    /// </summary>
     public static TextBox CommitTextBox(string? value, string placeholder, Action<string> commit, double width = 320)
     {
         var box = new TextBox { Text = value ?? "", PlaceholderText = placeholder, Width = width, FlowDirection = FlowDirection.LeftToRight };
         string last = box.Text;
-        box.LostFocus += (_, _) =>
+        void Commit()
         {
             if (box.Text != last)
             {
                 last = box.Text;
                 commit(box.Text);
             }
+        }
+        var pause = box.DispatcherQueue.CreateTimer();
+        pause.Interval = TimeSpan.FromMilliseconds(800);
+        pause.IsRepeating = false;
+        pause.Tick += (_, _) => Commit();
+        box.TextChanged += (_, _) => { pause.Stop(); pause.Start(); };
+        box.LostFocus += (_, _) => { pause.Stop(); Commit(); };
+        box.KeyDown += (_, e) =>
+        {
+            if (e.Key == Windows.System.VirtualKey.Enter) { pause.Stop(); Commit(); }
         };
+        box.Unloaded += (_, _) => { pause.Stop(); Commit(); };
         return box;
     }
 

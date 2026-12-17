@@ -10,6 +10,7 @@ using Swivurl.App.Interop;
 using Swivurl.App.Services;
 using Swivurl.Core.Diagnostics;
 using Swivurl.Core.Ipc;
+using Swivurl.Core.Launching;
 using Swivurl.Core.Models;
 using Swivurl.Core.Platform;
 using Swivurl.Core.Routing;
@@ -42,6 +43,8 @@ public sealed partial class PickerWindow : Window
         ExtendsContentIntoTitleBar = true;
         SetTitleBar(DragArea);
         DragArea.SizeChanged += (_, _) => UpdateTitleBarPassthrough();
+        // Moving to a screen with other scaling changes the button positions in pixels, not in layout units.
+        AppWindow.Changed += (_, e) => { if (e.DidPositionChange || e.DidSizeChange) UpdateTitleBarPassthrough(); };
 
         var presenter = OverlappedPresenter.Create();
         presenter.IsResizable = false;
@@ -72,6 +75,7 @@ public sealed partial class PickerWindow : Window
             {
                 _focusPending = false;
                 DispatcherQueue.TryEnqueue(Microsoft.UI.Dispatching.DispatcherQueuePriority.Low, FocusInitialItem);
+                DispatcherQueue.TryEnqueue(Microsoft.UI.Dispatching.DispatcherQueuePriority.Low, FitToContent);
             }
         };
     }
@@ -106,11 +110,13 @@ public sealed partial class PickerWindow : Window
         }
         else
         {
+            Items.Clear(); // the last link's browsers must not answer to the number keys
             FillReady();
             rows = 0;
         }
 
         int heightDip = hasLink ? 40 + 86 + rows * 54 + 104 : 330;
+        _listWantedDip = rows * 54;
         PlaceOnCursorMonitor(WidthDip, heightDip);
 
         _focusPending = true;
@@ -154,7 +160,12 @@ public sealed partial class PickerWindow : Window
     private void FillBrowsers(LaunchRequest request)
     {
         Items.Clear();
-        var visible = _settings.Browsers.Where(b => b.IsInstalled && !b.Hidden).ToList();
+        // A hidden browser still shows when a rule suggests it (the user should see what the rule picked),
+        // and if every browser is hidden the picker lists them all rather than none.
+        var installed = _settings.Browsers.Where(b => b.IsInstalled).ToList();
+        var visible = installed.Where(b => !b.Hidden || b.Id == request.SuggestedBrowserId).ToList();
+        if (visible.Count == 0)
+            visible = installed;
         for (int i = 0; i < visible.Count; i++)
         {
             var b = visible[i];
@@ -218,6 +229,10 @@ public sealed partial class PickerWindow : Window
         {
             _host.Open(item.Entry, _request.Url, openPrivate, RememberCheck.IsChecked == true, _request.SourceApp);
         }
+        catch (PrivateWindowUnknownException)
+        {
+            ShowError(Strings.PrivateUnknown(item.Name));
+        }
         catch (Exception ex) when (ex is System.ComponentModel.Win32Exception or InvalidOperationException or ArgumentException or IOException)
         {
             Log.Error($"Opening {item.Name} failed", ex);
@@ -251,7 +266,7 @@ public sealed partial class PickerWindow : Window
             >= VirtualKey.NumberPad1 and <= VirtualKey.NumberPad9 => e.Key - VirtualKey.NumberPad0,
             _ => 0,
         };
-        if (number > 0 && number <= Items.Count && !ctrl)
+        if (number > 0 && number <= Items.Count && !ctrl && BrowserList.Visibility == Visibility.Visible)
         {
             e.Handled = true;
             Open(Items[number - 1], forcePrivate: shift);
@@ -274,8 +289,16 @@ public sealed partial class PickerWindow : Window
             return;
         var package = new DataPackage();
         package.SetText(_request.Url);
-        Clipboard.SetContent(package);
-        CopyIcon.Glyph = ""; // checkmark
+        try
+        {
+            Clipboard.SetContent(package);
+            CopyIcon.Glyph = ""; // checkmark
+        }
+        catch (System.Runtime.InteropServices.COMException ex)
+        {
+            Log.Warn($"Could not copy the link: {ex.Message}"); // another app holds the clipboard
+            ShowError(Strings.CopyFailed);
+        }
     }
 
     private void OnSetDefaultClick(object sender, RoutedEventArgs e) =>
@@ -318,13 +341,53 @@ public sealed partial class PickerWindow : Window
 
     private void OnSuggestedLoaded(object sender, RoutedEventArgs e) => ((TextBlock)sender).Text = Strings.Suggested;
 
-    private void OnPrivateButtonLoaded(object sender, RoutedEventArgs e) =>
-        ToolTipService.SetToolTip((DependencyObject)sender, Strings.OpenPrivateTooltip);
+    private void OnPrivateButtonLoaded(object sender, RoutedEventArgs e)
+    {
+        var button = (Button)sender;
+        ToolTipService.SetToolTip(button, Strings.OpenPrivateTooltip);
+        // Screen readers say which browser the button belongs to, not only "private window".
+        string name = button.Tag is BrowserItem item ? $"{item.Name}: {Strings.OpenPrivateTooltip}" : Strings.OpenPrivateTooltip;
+        Microsoft.UI.Xaml.Automation.AutomationProperties.SetName(button, name);
+    }
 
     private void ShowError(string message)
     {
         ErrorBar.Message = message;
         ErrorBar.IsOpen = true;
+        DispatcherQueue.TryEnqueue(Microsoft.UI.Dispatching.DispatcherQueuePriority.Low, FitToContent);
+    }
+
+    private int _listWantedDip;
+
+    /// <summary>
+    /// After layout: grows the window when its content needs more room than the fixed estimate (an
+    /// error under the list, a long Arabic sentence on the ready screen), so nothing is cut off or
+    /// squeezes the browser list. Also redoes the title bar's button regions, now that a flipped
+    /// layout (Arabic) has moved them.
+    /// </summary>
+    private void FitToContent()
+    {
+        UpdateTitleBarPassthrough();
+        if (Root.XamlRoot is null || !AppWindow.IsVisible)
+            return;
+        double deficit;
+        if (ReadyPanel.Visibility == Visibility.Visible)
+        {
+            ReadyPanel.Measure(new Windows.Foundation.Size(ReadyPanel.ActualWidth, double.PositiveInfinity));
+            deficit = ReadyPanel.DesiredSize.Height + ReadyPanel.Margin.Top + ReadyPanel.Margin.Bottom - (Root.ActualHeight - DragArea.ActualHeight);
+        }
+        else
+        {
+            deficit = _listWantedDip - BrowserList.ActualHeight;
+        }
+        if (deficit < 2)
+            return;
+
+        double scale = Root.XamlRoot.RasterizationScale;
+        var work = DisplayArea.GetFromWindowId(AppWindow.Id, DisplayAreaFallback.Nearest).WorkArea;
+        int h = Math.Min(AppWindow.Size.Height + (int)Math.Ceiling(deficit * scale), work.Height - 40);
+        int y = Math.Clamp(AppWindow.Position.Y - (h - AppWindow.Size.Height) / 2, work.Y, Math.Max(work.Y, work.Y + work.Height - h));
+        AppWindow.MoveAndResize(new RectInt32(AppWindow.Position.X, y, AppWindow.Size.Width, h));
     }
 
     private void ApplyStrings()
@@ -335,6 +398,10 @@ public sealed partial class PickerWindow : Window
         ToolTipService.SetToolTip(CopyButton, Strings.CopyLink);
         ToolTipService.SetToolTip(CloseButton, Strings.Close);
         ToolTipService.SetToolTip(SettingsButton, Strings.TraySettings);
+        // Icon-only buttons: a screen reader has nothing to read without a name.
+        Microsoft.UI.Xaml.Automation.AutomationProperties.SetName(CopyButton, Strings.CopyLink);
+        Microsoft.UI.Xaml.Automation.AutomationProperties.SetName(CloseButton, Strings.Close);
+        Microsoft.UI.Xaml.Automation.AutomationProperties.SetName(SettingsButton, Strings.TraySettings);
         SettingsLink.Content = Strings.OpenSettings;
     }
 
@@ -345,10 +412,14 @@ public sealed partial class PickerWindow : Window
     {
         Win32.GetCursorPos(out var cursor);
         var area = DisplayArea.GetFromPoint(new PointInt32(cursor.X, cursor.Y), DisplayAreaFallback.Nearest);
+        var work = area.WorkArea;
+
+        // Step onto that monitor first: the window's scale is its current monitor's, and sizing for the
+        // old one made the picker too big or too small on a second screen with different scaling.
+        AppWindow.Move(new PointInt32(work.X + work.Width / 2, work.Y + work.Height / 2));
         double scale = Win32.GetDpiForWindow(_hwnd) / 96.0;
         if (scale <= 0) scale = 1;
 
-        var work = area.WorkArea;
         int w = (int)(widthDip * scale);
         int h = Math.Min((int)(heightDip * scale), work.Height - 40);
         AppWindow.MoveAndResize(new RectInt32(work.X + (work.Width - w) / 2, work.Y + (work.Height - h) / 2, w, h));

@@ -31,7 +31,7 @@ internal static unsafe partial class Win32
     {
         public uint cbSize;
         public uint style;
-        public delegate* unmanaged<nint, uint, nint, nint, nint> lpfnWndProc;
+        public delegate* unmanaged[Stdcall]<nint, uint, nint, nint, nint> lpfnWndProc;
         public int cbClsExtra;
         public int cbWndExtra;
         public nint hInstance;
@@ -73,10 +73,10 @@ internal static unsafe partial class Win32
     [LibraryImport("shell32.dll", EntryPoint = "Shell_NotifyIconW")] [return: MarshalAs(UnmanagedType.Bool)]
     public static partial bool Shell_NotifyIcon(uint message, NOTIFYICONDATAW* data);
 
-    [LibraryImport("user32.dll")]
+    [LibraryImport("user32.dll", SetLastError = true)]
     public static partial ushort RegisterClassExW(WNDCLASSEXW* wc);
 
-    [LibraryImport("user32.dll", StringMarshalling = StringMarshalling.Utf16)]
+    [LibraryImport("user32.dll", SetLastError = true, StringMarshalling = StringMarshalling.Utf16)]
     public static partial nint CreateWindowExW(uint exStyle, string className, string windowName, uint style,
         int x, int y, int w, int h, nint parent, nint menu, nint instance, nint param);
 

@@ -39,6 +39,45 @@ public sealed class HistoryStore(string path)
         }
     }
 
+    /// <summary>
+    /// Adds entries (oldest first) that are not in the history yet, same link at the same time, in one
+    /// write. For imports: running the same import twice adds nothing the second time. Returns how many were added.
+    /// </summary>
+    public int AppendNew(IReadOnlyList<HistoryEntry> entries, int maxEntries)
+    {
+        if (entries.Count == 0)
+            return 0;
+        var known = Read().Select(e => (e.Url, e.Time)).ToHashSet();
+        var sb = new StringBuilder();
+        int added = 0;
+        foreach (var e in entries)
+        {
+            if (!known.Add((e.Url, e.Time)))
+                continue;
+            sb.Append(JsonSerializer.Serialize(e, SwivurlCompactJsonContext.Default.HistoryEntry)).Append('\n');
+            added++;
+        }
+        if (added == 0)
+            return 0;
+        try
+        {
+            using var _ = Lock();
+            AtomicFile.RetryOnSharingViolation(() =>
+            {
+                using var fs = OpenForAppend();
+                fs.Write(Encoding.UTF8.GetBytes(sb.ToString()));
+            });
+            if (maxEntries > 0 && CountLines() > maxEntries)
+                Trim(maxEntries);
+        }
+        catch (Exception ex) when (ex is IOException or UnauthorizedAccessException)
+        {
+            Log.Warn($"Could not write history: {ex.Message}");
+            return 0;
+        }
+        return added;
+    }
+
     private FileStream OpenForAppend()
     {
         try

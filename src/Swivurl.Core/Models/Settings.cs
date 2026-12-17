@@ -67,8 +67,6 @@ public sealed class AppearanceSettings
 
     /// <summary>"system", "en" or "ar".</summary>
     public string Language { get; set; } = "system";
-
-    public bool CompactPicker { get; set; }
 }
 
 public enum ThemeMode { System, Light, Dark }

@@ -56,7 +56,7 @@ public class LegacyImporterTests
         Assert.True(s.Browsers.Single(b => b.Id == "b-chrome").Hidden);
         Assert.False(edge.Hidden); // a later junk entry for the same exe must not rename or hide it
         Assert.DoesNotContain(s.Browsers, b => b.ExecutablePath.EndsWith("iexplore.exe"));
-        Assert.Contains(report.Skipped, m => m.Contains("Internet Explorer"));
+        Assert.Contains(report.Skipped, m => m.ToString().Contains("Internet Explorer"));
         Assert.DoesNotContain(s.Browsers, b => b.ExecutablePath.EndsWith("iexplore.exe"));
         Assert.False(s.Browsers.Single(b => b.Id == "old-custom").IsInstalled);
     }
@@ -70,7 +70,7 @@ public class LegacyImporterTests
         Assert.Equal(3, report.RulesImported);
         Assert.Equal(["jira at work", "slack", "gh"], s.Rules.Select(r => r.Name));
         Assert.All(s.Rules, r => Assert.Contains(r.TargetBrowserId, new[] { "b-edge", "b-chrome" }));
-        Assert.Contains(report.Skipped, m => m.Contains("orphan"));
+        Assert.Contains(report.Skipped, m => m.ToString().Contains("orphan"));
 
         var jira = s.Rules[0];
         Assert.Equal(["teams"], jira.SourceApps);
@@ -101,7 +101,7 @@ public class LegacyImporterTests
         Assert.Equal(BackdropKind.MicaAlt, s.Appearance.Backdrop);
         Assert.True(s.General.LaunchAtStartup);
         Assert.Equal(["https://a.com", "https://b.com"], history.Select(h => h.Url)); // oldest first
-        Assert.Contains(report.Skipped, m => m.Contains("Scripting"));
+        Assert.Contains(report.Skipped, m => m.ToString().Contains("Scripting"));
         Assert.DoesNotContain("sk-secret", Storage.SettingsStore.Serialize(s));
     }
 
@@ -112,5 +112,60 @@ public class LegacyImporterTests
         LegacyImporter.Import("""{ "Browsers": [1, null, {"Id": 5}], "Rules": "nope", "History": [{}], "Theme": 3 }""", s, out var h);
         Assert.Empty(s.Browsers);
         Assert.Empty(h);
+    }
+
+    [Fact]
+    public void Importing_the_same_file_twice_adds_nothing_the_second_time()
+    {
+        var s = Detected();
+        LegacyImporter.Import(OldConfig, s, out _);
+        int browsers = s.Browsers.Count, rules = s.Rules.Count, rewrites = s.RewriteRules.Count, files = s.FileRules.Count;
+
+        var again = LegacyImporter.Import(OldConfig, s, out _);
+        Assert.Equal(0, again.RulesImported);
+        Assert.Equal(0, again.RewriteRulesImported);
+        Assert.Equal(0, again.FileRulesImported);
+        Assert.Equal((browsers, rules, rewrites, files), (s.Browsers.Count, s.Rules.Count, s.RewriteRules.Count, s.FileRules.Count));
+    }
+
+    [Fact]
+    public void History_imported_twice_is_written_once()
+    {
+        string dir = Path.Combine(Path.GetTempPath(), "swivurl-import-" + Guid.NewGuid().ToString("N"));
+        try
+        {
+            var store = new Swivurl.Core.Storage.HistoryStore(Path.Combine(dir, "h.jsonl"));
+            LegacyImporter.Import(OldConfig, Detected(), out var history);
+            Assert.Equal(2, store.AppendNew(history, 100));
+            Assert.Equal(0, store.AppendNew(history, 100));
+            Assert.Equal(["https://b.com", "https://a.com"], store.Read().Select(e => e.Url));
+        }
+        finally
+        {
+            if (Directory.Exists(dir)) Directory.Delete(dir, true);
+        }
+    }
+
+    [Theory]
+    [InlineData("[]")]
+    [InlineData("\"abc\"")]
+    [InlineData("42")]
+    public void A_file_that_is_not_a_settings_object_is_refused(string json) =>
+        Assert.Throws<System.Text.Json.JsonException>(() => LegacyImporter.Import(json, Detected(), out _));
+
+    [Fact]
+    public void Odd_values_in_old_files_do_not_break_the_import()
+    {
+        var report = LegacyImporter.Import("""{ "Scripting": "on", "CloudSync": [1], "Rules": [5, "x"], "Browsers": {} }""", Detected(), out _);
+        Assert.Equal(0, report.RulesImported);
+    }
+
+    [Fact]
+    public void A_rewrite_of_only_stars_is_skipped_instead_of_rewriting_every_link()
+    {
+        var s = Detected();
+        var report = LegacyImporter.Import("""{ "RewriteRules": [ { "Name": "all", "MatchPattern": "***", "RewritePattern": "x", "IsRegex": false } ] }""", s, out _);
+        Assert.Empty(s.RewriteRules);
+        Assert.Contains(report.Skipped, m => m.ToString().Contains("every link"));
     }
 }

@@ -79,6 +79,40 @@ internal static class RulesPage
         };
     }
 
+    /// <summary>
+    /// One step of the tester's explanation in the user's language. A link or path goes on its own
+    /// left-to-right line: inside an Arabic sentence its parts would be reordered.
+    /// </summary>
+    private static UIElement StepText(RouteStep step)
+    {
+        string name = step.Name is { Length: > 0 } n ? n : T("(no name)", "(بلا اسم)");
+        string text = step.Kind switch
+        {
+            RouteStepKind.NoLink => T("No link given.", "لم يُكتب رابط."),
+            RouteStepKind.LocalPage => T("A page on this PC; the picker asks.", "صفحة على هذا الجهاز؛ تسأل نافذة الاختيار."),
+            RouteStepKind.Rewritten => T($"Changed by \"{name}\":", $"غيّرته القاعدة \"{name}\":"),
+            RouteStepKind.NotWeb => T("Not a web link; the picker asks.", "ليس رابط ويب؛ تسأل نافذة الاختيار."),
+            RouteStepKind.TrackingRemoved => T("Tracking removed:", "أُزيل التتبع:"),
+            RouteStepKind.FileRule => T($"File rule \"{name}\" opens it with:", $"قاعدة الملفات \"{name}\" تفتحه باستخدام:"),
+            RouteStepKind.RuleBrowserMissing => T($"Rule \"{name}\" matches, but its browser is missing; checking the next rule.",
+                                                  $"القاعدة \"{name}\" تنطبق لكن متصفحها غير موجود؛ يُنظر في القاعدة التالية."),
+            RouteStepKind.RuleOpens => step.Private
+                ? T($"Rule \"{name}\" opens {step.Detail} (private).", $"القاعدة \"{name}\" تفتح {step.Detail} (نافذة خاصة).")
+                : T($"Rule \"{name}\" opens {step.Detail}.", $"القاعدة \"{name}\" تفتح {step.Detail}."),
+            RouteStepKind.RuleSuggests => T($"Rule \"{name}\" suggests {step.Detail}; the picker asks.",
+                                            $"القاعدة \"{name}\" تقترح {step.Detail}؛ تسأل نافذة الاختيار."),
+            _ => T("No rule matches; the picker asks.", "لا تنطبق أي قاعدة؛ تسأل نافذة الاختيار."),
+        };
+        var line = Ui.Text("• " + text, secondary: true, size: 12);
+        line.TextWrapping = TextWrapping.Wrap;
+        if (step.Kind is not (RouteStepKind.Rewritten or RouteStepKind.TrackingRemoved or RouteStepKind.FileRule) || step.Detail is null)
+            return line;
+        var detail = Ui.Ltr(step.Detail);
+        detail.TextWrapping = TextWrapping.Wrap;
+        detail.Margin = new Thickness(12, 0, 12, 0);
+        return Ui.Column(0, line, detail);
+    }
+
     private static string Conditions(Rule rule, Core.Models.Settings s)
     {
         var parts = new List<string>();
@@ -144,8 +178,8 @@ internal static class RulesPage
                 result.Children.Add(Ui.Ltr("• " + T("Short link expanded: ", "تم فك الرابط المختصر: ") + link));
             if (plan.Url != url.Text.Trim())
                 result.Children.Add(Ui.Ltr(plan.Url));
-            foreach (var line in plan.Trace ?? [])
-                result.Children.Add(Ui.Ltr("• " + line));
+            foreach (var step in plan.Trace ?? [])
+                result.Children.Add(StepText(step));
         }
 
         url.KeyDown += (_, e) => { if (e.Key == Windows.System.VirtualKey.Enter) Run(); };
@@ -257,7 +291,7 @@ internal static class RulesPage
         browser.SelectionChanged += (_, _) => Validate();
         Validate();
 
-        if (await dialog.ShowAsync() != ContentDialogResult.Primary)
+        if (await w.ShowDialogAsync(dialog) != ContentDialogResult.Primary)
             return false;
 
         rule.Name = name.Text.Trim();

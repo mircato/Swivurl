@@ -12,7 +12,15 @@ public static partial class NativeDialog
     /// Arabic when Windows' display language is Arabic. Uses the Win32 language id because the launcher
     /// runs with invariant globalization (CultureInfo reports nothing there).
     /// </summary>
-    public static bool IsArabic => (GetUserDefaultUILanguage() & 0x3FF) == 0x01;
+    public static bool IsArabic => Language switch
+    {
+        "ar" => true,
+        "en" => false,
+        _ => (GetUserDefaultUILanguage() & 0x3FF) == 0x01,
+    };
+
+    /// <summary>The language chosen in Swivurl's settings ("ar", "en"), once they are loaded; else Windows' language.</summary>
+    public static string? Language { get; set; }
 
     public static string T(string en, string ar) => IsArabic ? ar : en;
 

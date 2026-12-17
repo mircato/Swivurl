@@ -17,7 +17,7 @@ internal static class BrowsersPage
 
         page.Children.Add(Ui.Text(T(
             "The picker lists these in this order; keys 1–9 follow it. Hidden browsers stay available to rules.",
-            "تظهر المتصفحات في نافذة الاختيار بهذا الترتيب، وتتبعه الأرقام 1–9. المتصفحات المخفية تبقى متاحة للقواعد."), secondary: true));
+            $"تظهر المتصفحات في نافذة الاختيار بهذا الترتيب، وتتبعه الأرقام {Ltr("1–9")}. المتصفحات المخفية تبقى متاحة للقواعد."), secondary: true));
 
         var actions = Ui.Row(
             Ui.Button(T("Add browser", "إضافة متصفح"), async () => await AddCustomAsync(w), "", accent: true),
@@ -74,7 +74,18 @@ internal static class BrowsersPage
             OffContent = T("Hidden", "مخفي"),
             MinWidth = 0,
         };
-        visible.Toggled += (_, _) => { browser.Hidden = !visible.IsOn; w.Save(); };
+        visible.Toggled += (_, _) =>
+        {
+            if (!visible.IsOn && !w.Settings.Browsers.Any(b => b != browser && b.IsInstalled && !b.Hidden))
+            {
+                // The picker needs at least one browser to offer.
+                visible.IsOn = true;
+                w.Notify(T("Keep at least one browser visible in the picker.", "أبقِ متصفحًا واحدًا على الأقل ظاهرًا في نافذة الاختيار."), InfoBarSeverity.Warning);
+                return;
+            }
+            browser.Hidden = !visible.IsOn;
+            w.Save();
+        };
 
         var card = new CommunityToolkit.WinUI.Controls.SettingsCard
         {
@@ -140,7 +151,7 @@ internal static class BrowsersPage
 
         var args = Ui.TextBox(T("Extra arguments", "معاملات إضافية"), browser.ExtraArguments, T("e.g. --new-window", "مثل --new-window"), ltr: true);
         var privateArg = Ui.TextBox(T("Private window argument", "معامل النافذة الخاصة"), browser.PrivateArgument,
-            BrowserKind.DefaultPrivateArgument(browser.ExecutablePath), ltr: true);
+            BrowserKind.DefaultPrivateArgument(browser.ExecutablePath) ?? T("Needed for private windows, e.g. --incognito", "مطلوب للنوافذ الخاصة، مثل --incognito"), ltr: true);
 
         var form = Ui.Column(12, name, path, profile, args, privateArg);
         form.MinWidth = 420;
@@ -153,13 +164,16 @@ internal static class BrowsersPage
             form.Children.Insert(2, browse);
         }
 
+        var problem = Ui.ProgramProblemText();
+        form.Children.Add(problem);
         var dialog = w.Dialog(isNew ? T("Add browser", "إضافة متصفح") : T($"Edit {browser.Name}", $"تعديل {browser.Name}"), form, Strings.Save);
-        void Validate() => dialog.IsPrimaryButtonEnabled = name.Text.Trim().Length > 0 && path.Text.Trim().Length > 0;
+        void Validate() => dialog.IsPrimaryButtonEnabled = name.Text.Trim().Length > 0 && path.Text.Trim().Length > 0
+            && Ui.ShowProgramProblem(problem, path.Text);
         name.TextChanged += (_, _) => Validate();
         path.TextChanged += (_, _) => Validate();
         Validate();
 
-        if (await dialog.ShowAsync() != ContentDialogResult.Primary)
+        if (await w.ShowDialogAsync(dialog) != ContentDialogResult.Primary)
             return false;
 
         browser.Name = name.Text.Trim();
@@ -172,7 +186,7 @@ internal static class BrowsersPage
         {
             0 => null,
             > 0 => profiles[profile.SelectedIndex - 1].Directory,
-            _ => string.IsNullOrWhiteSpace(profile.Text) || profile.Text == T("None", "بدون") ? null : profile.Text.Trim(),
+            _ => TypedProfile(profile.Text, profiles),
         };
         browser.ExtraArguments = string.IsNullOrWhiteSpace(args.Text) ? null : args.Text.Trim();
         browser.PrivateArgument = string.IsNullOrWhiteSpace(privateArg.Text) ? null : privateArg.Text.Trim();
@@ -182,5 +196,25 @@ internal static class BrowsersPage
         w.Save();
         w.Refresh();
         return true;
+    }
+
+    /// <summary>
+    /// Text typed into the profile box. Editing a listed entry leaves its label ("Work (Profile 1)") in the
+    /// box: that, or a profile's name, means that profile's folder, which is what the browser needs.
+    /// </summary>
+    private static string? TypedProfile(string? text, List<BrowserProfile> profiles)
+    {
+        string typed = text?.Trim() ?? "";
+        if (typed.Length == 0 || typed == T("None", "بدون"))
+            return null;
+        foreach (var p in profiles)
+        {
+            string label = p.Directory == p.DisplayName ? p.Directory : $"{p.DisplayName} ({p.Directory})";
+            if (typed.Equals(label, StringComparison.CurrentCultureIgnoreCase) ||
+                typed.Equals(p.Directory, StringComparison.OrdinalIgnoreCase) ||
+                typed.Equals(p.DisplayName, StringComparison.CurrentCultureIgnoreCase))
+                return p.Directory;
+        }
+        return typed;
     }
 }

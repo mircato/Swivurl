@@ -22,6 +22,8 @@ internal sealed unsafe class TrayIcon : IDisposable
     private readonly nint _hwnd;
     private readonly nint _icon;
     private readonly uint _taskbarCreated;
+    private readonly Microsoft.UI.Dispatching.DispatcherQueue _dispatcher;
+    private bool _disposed;
 
     public event Action? OpenRequested;
     public event Action? SettingsRequested;
@@ -34,6 +36,8 @@ internal sealed unsafe class TrayIcon : IDisposable
     public TrayIcon(string iconPath, string tooltip)
     {
         _tooltip = tooltip;
+        _dispatcher = Microsoft.UI.Dispatching.DispatcherQueue.GetForCurrentThread()
+            ?? throw new InvalidOperationException("The tray icon must be created on the UI thread.");
         nint instance = GetModuleHandleW(null);
 
         if (!s_classRegistered)
@@ -112,10 +116,10 @@ internal sealed unsafe class TrayIcon : IDisposable
             int command = TrackPopupMenu(menu, flags, pt.X, pt.Y, 0, _hwnd, 0);
             PostMessageW(_hwnd, WM_NULL, 0, 0);
 
-            if (command == IdOpen) OpenRequested?.Invoke();
-            else if (command == IdSettings) SettingsRequested?.Invoke();
-            else if (command == IdExit) ExitRequested?.Invoke();
-            else if (command == IdUpdate) UpdateRequested?.Invoke();
+            if (command == IdOpen) Raise(OpenRequested);
+            else if (command == IdSettings) Raise(SettingsRequested);
+            else if (command == IdExit) Raise(ExitRequested);
+            else if (command == IdUpdate) Raise(UpdateRequested);
         }
         finally
         {
@@ -123,7 +127,17 @@ internal sealed unsafe class TrayIcon : IDisposable
         }
     }
 
-    [UnmanagedCallersOnly]
+    /// <summary>
+    /// Runs a handler after the window procedure has returned. Exit destroys this very window, which must
+    /// not happen while Windows is still inside a message sent to it.
+    /// </summary>
+    private void Raise(Action? handler)
+    {
+        if (handler is not null)
+            _dispatcher.TryEnqueue(() => handler());
+    }
+
+    [UnmanagedCallersOnly(CallConvs = [typeof(System.Runtime.CompilerServices.CallConvStdcall)])]
     private static nint WndProc(nint hwnd, uint msg, nint wParam, nint lParam)
     {
         try
@@ -135,9 +149,9 @@ internal sealed unsafe class TrayIcon : IDisposable
                 {
                     switch ((uint)lParam)
                     {
-                        case WM_LBUTTONUP: tray.OpenRequested?.Invoke(); return 0;
+                        case WM_LBUTTONUP: tray.Raise(tray.OpenRequested); return 0;
                         case WM_RBUTTONUP: tray.ShowMenu(); return 0;
-                        case NIN_BALLOONUSERCLICK: tray.UpdateRequested?.Invoke(); return 0;
+                        case NIN_BALLOONUSERCLICK: tray.Raise(tray.UpdateRequested); return 0;
                     }
                 }
                 else if (msg == tray._taskbarCreated)
@@ -156,6 +170,9 @@ internal sealed unsafe class TrayIcon : IDisposable
 
     public void Dispose()
     {
+        if (_disposed)
+            return;
+        _disposed = true;
         var data = NewData();
         Shell_NotifyIcon(NIM_DELETE, &data);
         DestroyWindow(_hwnd);

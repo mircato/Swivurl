@@ -93,16 +93,48 @@ public sealed class ShortLinkExpander : IDisposable
 
     private async Task<string?> NextAsync(string url, CancellationToken token)
     {
-        // HEAD first; some shorteners only answer GET. Only headers are read either way.
+        // HEAD first. Shorteners that do not redirect a HEAD (an error code, or a page that redirects by
+        // itself) get a GET; that page is read only as far as a <meta http-equiv="refresh">, at most 32 KB.
         using var head = await SendAsync(HttpMethod.Head, url, token).ConfigureAwait(false);
         if (RedirectTarget(head, url) is { } target)
             return target;
-        if (head.StatusCode is HttpStatusCode.MethodNotAllowed or HttpStatusCode.NotImplemented or HttpStatusCode.Forbidden)
-        {
-            using var get = await SendAsync(HttpMethod.Get, url, token).ConfigureAwait(false);
-            return RedirectTarget(get, url);
-        }
-        return null;
+        if ((int)head.StatusCode is >= 300 and <= 399)
+            return null; // a redirect without a usable target: stop here
+        using var get = await SendAsync(HttpMethod.Get, url, token).ConfigureAwait(false);
+        if (RedirectTarget(get, url) is { } viaGet)
+            return viaGet;
+        if (get.StatusCode != HttpStatusCode.OK || get.Content.Headers.ContentType?.MediaType is not ("text/html" or "application/xhtml+xml"))
+            return null;
+        return MetaRefreshTarget(await ReadStartAsync(get, 32 * 1024, token).ConfigureAwait(false), url);
+    }
+
+    private static async Task<string> ReadStartAsync(HttpResponseMessage response, int maxBytes, CancellationToken token)
+    {
+        await using var stream = await response.Content.ReadAsStreamAsync(token).ConfigureAwait(false);
+        var buffer = new byte[maxBytes];
+        int total = 0, read;
+        while (total < maxBytes && (read = await stream.ReadAsync(buffer.AsMemory(total, maxBytes - total), token).ConfigureAwait(false)) > 0)
+            total += read;
+        return System.Text.Encoding.UTF8.GetString(buffer, 0, total);
+    }
+
+    private static readonly System.Text.RegularExpressions.Regex MetaRefresh = new(
+        @"<meta[^>]+http-equiv\s*=\s*[""']?refresh[""']?[^>]*content\s*=\s*[""']\s*\d*\s*;?\s*url\s*=\s*['""]?([^""'>\s]+)",
+        System.Text.RegularExpressions.RegexOptions.IgnoreCase | System.Text.RegularExpressions.RegexOptions.CultureInvariant,
+        TimeSpan.FromMilliseconds(200));
+
+    /// <summary>The target of a page that redirects itself with a meta refresh; http(s) only, like headers.</summary>
+    internal static string? MetaRefreshTarget(string html, string requestUrl)
+    {
+        System.Text.RegularExpressions.Match match;
+        try { match = MetaRefresh.Match(html); }
+        catch (System.Text.RegularExpressions.RegexMatchTimeoutException) { return null; }
+        if (!match.Success)
+            return null;
+        string raw = WebUtility.HtmlDecode(match.Groups[1].Value);
+        if (!Uri.TryCreate(new Uri(requestUrl), raw, out var absolute))
+            return null;
+        return absolute.Scheme == Uri.UriSchemeHttp || absolute.Scheme == Uri.UriSchemeHttps ? absolute.AbsoluteUri : null;
     }
 
     private async Task<HttpResponseMessage> SendAsync(HttpMethod method, string url, CancellationToken token)

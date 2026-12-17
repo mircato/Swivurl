@@ -47,6 +47,16 @@ public sealed class ProfileDetector(string localAppData, string roamingAppData, 
             if (productDir.StartsWith(prefix, StringComparison.OrdinalIgnoreCase))
                 return Path.Combine(localAppData, productDir[prefix.Length..], "User Data");
         }
+
+        // Installed somewhere else (D:\Apps\Google\Chrome\Application): the profiles still live under
+        // %LOCALAPPDATA%\{vendor}\{product}. Used only if that folder is really there.
+        string? vendorDir = Path.GetDirectoryName(productDir);
+        if (vendorDir is not null && Path.GetFileName(vendorDir) is { Length: > 0 } vendor)
+        {
+            string candidate = Path.Combine(localAppData, vendor, Path.GetFileName(productDir), "User Data");
+            if (File.Exists(Path.Combine(candidate, "Local State")))
+                return candidate;
+        }
         return null;
     }
 
@@ -137,6 +147,14 @@ public sealed class ProfileDetector(string localAppData, string roamingAppData, 
             // Since Firefox 67 a new install uses "default-release"; the empty "default" next to it is a leftover.
             if (names.Contains("default-release", StringComparer.OrdinalIgnoreCase))
                 names.RemoveAll(n => n.Equals("default", StringComparison.OrdinalIgnoreCase));
+            // Firefox, Beta, Developer Edition and Nightly share this file. Each channel creates its own
+            // default profile; the other channels' defaults are not this install's (profiles the user
+            // created by name can be opened by any of them, so they stay).
+            // Only when this install's own default is there: ESR sits where the stable channel does, and
+            // its "default-esr" must not be taken for another channel's.
+            string own = BrowserDetector.Channel(executablePath) ?? "release";
+            if (names.Any(n => ChannelOfDefaultProfile(n) == own))
+                names.RemoveAll(n => ChannelOfDefaultProfile(n) is { } owner && owner != own);
             return [.. names.Select(n => new BrowserProfile(n, n, null))];
         }
         catch (Exception ex) when (ex is IOException or UnauthorizedAccessException)
@@ -177,6 +195,17 @@ public sealed class ProfileDetector(string localAppData, string roamingAppData, 
         }
         return added;
     }
+
+    /// <summary>The channel whose installer created a profile of this name, or null for a profile the user named.</summary>
+    internal static string? ChannelOfDefaultProfile(string name) => name.ToLowerInvariant() switch
+    {
+        "default-release" => "release",
+        "default-beta" => "beta",
+        "dev-edition-default" => "developer",
+        "default-nightly" => "nightly",
+        "default-esr" => "esr",
+        _ => null,
+    };
 
     private static string? Str(JsonElement e, string name) =>
         e.TryGetProperty(name, out var v) && v.ValueKind == JsonValueKind.String ? v.GetString() : null;

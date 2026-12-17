@@ -114,12 +114,12 @@ public static partial class SourceAppCatalog
         return n.EndsWith(".exe", StringComparison.Ordinal) ? n[..^4] : n;
     }
 
-    // Links rarely start in a browser, and a rule "from Chrome" is almost never what is meant.
-    private static readonly HashSet<string> Browsers = new(StringComparer.OrdinalIgnoreCase)
+    // Links rarely start in a browser, and a rule "from Chrome" is almost never what is meant. The list
+    // is the one Swivurl launches browsers by, plus names that only appear as running processes.
+    private static readonly HashSet<string> OtherBrowserProcesses = new(StringComparer.OrdinalIgnoreCase)
     {
-        "chrome", "msedge", "firefox", "brave", "opera", "opera_gx", "vivaldi", "arc", "zen", "librewolf",
-        "waterfox", "thorium", "chromium", "iexplore",
+        "opera_gx", "iexplore",
     };
 
-    private static bool IsBrowser(string name) => Browsers.Contains(name);
+    private static bool IsBrowser(string name) => Launching.BrowserKind.IsKnownName(name) || OtherBrowserProcesses.Contains(name);
 }

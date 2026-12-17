@@ -21,7 +21,15 @@ public partial class App : Application
         UnhandledException += (_, e) =>
         {
             Log.Error("Unhandled UI exception", e.Exception);
-            e.Handled = true; // keep the resident app alive; the failure is in the log
+            // The resident app stays up (links keep working; the failure is in the log). The installer
+            // must not: SwivurlSetup.exe falls back to its plain dialogs when this window fails.
+            e.Handled = !setupMode;
+        };
+        AppDomain.CurrentDomain.UnhandledException += (_, e) => Log.Error("Unhandled exception", e.ExceptionObject as Exception);
+        TaskScheduler.UnobservedTaskException += (_, e) =>
+        {
+            Log.Error("Unobserved task exception", e.Exception);
+            e.SetObserved();
         };
     }
 

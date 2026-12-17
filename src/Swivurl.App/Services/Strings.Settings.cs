@@ -8,6 +8,9 @@ public static partial class Strings
     /// <summary>"→" reads backwards in a right-to-left line.</summary>
     public static string Arrow => _arabic ? "←" : "→";
 
+    /// <summary>The arrow for left-to-right text (links, paths), which reads left to right in Arabic too.</summary>
+    public const string LtrArrow = "→";
+
     /// <summary>Dates and times in the interface language (not the Windows region).</summary>
     public static CultureInfo Culture => CultureInfo.GetCultureInfo(_arabic ? "ar-EG" : "en-US");
 

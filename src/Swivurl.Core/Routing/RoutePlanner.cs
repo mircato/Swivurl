@@ -26,7 +26,7 @@ public sealed record RoutePlan(
     FileRule? FileRule = null,
     Rule? Rule = null,
     RewriteRule? Rewrite = null,
-    IReadOnlyList<string>? Trace = null)
+    IReadOnlyList<RouteStep>? Trace = null)
 {
     public bool IsWebUrl => RoutePlanner.IsWebUrl(Url);
 
@@ -39,6 +39,32 @@ public sealed record RoutePlan(
 /// process or touches the disk, which is what makes it testable.
 /// Order: rewrite → clean → file rules → routing rules → picker.
 /// </summary>
+public enum RouteStepKind
+{
+    NoLink, LocalPage, Rewritten, NotWeb, TrackingRemoved, FileRule, RuleBrowserMissing, RuleOpens, RuleSuggests, NoRule,
+}
+
+/// <summary>
+/// One step of how a link was decided, for the link tester. Data rather than a sentence, so the app
+/// can say it in the user's language; <see cref="ToString"/> is the English one for logs and tests.
+/// </summary>
+public sealed record RouteStep(RouteStepKind Kind, string? Name = null, string? Detail = null, bool Private = false)
+{
+    public override string ToString() => Kind switch
+    {
+        RouteStepKind.NoLink => "No link given.",
+        RouteStepKind.LocalPage => "Local page; asking the user.",
+        RouteStepKind.Rewritten => $"Rewritten by \"{Name}\": {Detail}",
+        RouteStepKind.NotWeb => "Not a web link; asking the user.",
+        RouteStepKind.TrackingRemoved => $"Tracking removed: {Detail}",
+        RouteStepKind.FileRule => $"File rule \"{Name}\" → {Detail}",
+        RouteStepKind.RuleBrowserMissing => $"Rule \"{Name}\" matched but its browser is missing; checking the next rule.",
+        RouteStepKind.RuleOpens => $"Rule \"{Name}\" → {Detail}{(Private ? " (private)" : "")}",
+        RouteStepKind.RuleSuggests => $"Rule \"{Name}\" suggests {Detail}; asking the user.",
+        _ => "No rule matched; asking the user.",
+    };
+}
+
 public static class RoutePlanner
 {
     /// <param name="applyRewrites">
@@ -46,27 +72,27 @@ public static class RoutePlanner
     /// </param>
     public static RoutePlan Plan(string? input, RouteContext context, Settings settings, bool applyRewrites = true)
     {
-        var trace = new List<string>();
+        var trace = new List<RouteStep>();
         string original = input?.Trim() ?? "";
         string url = original;
 
         if (url.Length == 0)
         {
-            trace.Add("No link given.");
+            trace.Add(new(RouteStepKind.NoLink));
             return new RoutePlan(original, url, RouteAction.ShowPicker, Trace: trace);
         }
 
         // Windows hands over a path when Swivurl opens .html files: a browser shows it, no rule applies.
         if (LocalPage(url) is { } page)
         {
-            trace.Add("Local page; asking the user.");
+            trace.Add(new(RouteStepKind.LocalPage));
             return new RoutePlan(original, page, RouteAction.ShowPicker, Trace: trace);
         }
 
         var rewrite = applyRewrites ? UrlRewriter.Rewrite(url, settings.RewriteRules) : new RewriteResult(url, null);
         if (rewrite.IsRewritten)
         {
-            trace.Add($"Rewritten by \"{rewrite.Rule!.Name}\": {rewrite.Url}");
+            trace.Add(new(RouteStepKind.Rewritten, rewrite.Rule!.Name, rewrite.Url));
             url = rewrite.Url;
             if (!IsWebUrl(url))
                 return new RoutePlan(original, url, RouteAction.OpenExternal, Rewrite: rewrite.Rule, Trace: trace);
@@ -74,20 +100,20 @@ public static class RoutePlanner
 
         if (!IsWebUrl(url))
         {
-            trace.Add("Not a web link; asking the user.");
+            trace.Add(new(RouteStepKind.NotWeb));
             return new RoutePlan(original, url, RouteAction.ShowPicker, Rewrite: rewrite.Rule, Trace: trace);
         }
 
         string cleaned = UrlCleaner.Clean(url, settings.Cleaner);
         if (!ReferenceEquals(cleaned, url) && cleaned != url)
         {
-            trace.Add($"Tracking removed: {cleaned}");
+            trace.Add(new(RouteStepKind.TrackingRemoved, Detail: cleaned));
             url = cleaned;
         }
 
         if (FileRuleMatcher.Find(url, settings.FileRules) is { } fileRule)
         {
-            trace.Add($"File rule \"{fileRule.Name}\" → {fileRule.AppPath}");
+            trace.Add(new(RouteStepKind.FileRule, fileRule.Name, fileRule.AppPath));
             return new RoutePlan(original, url, RouteAction.OpenWithApp, FileRule: fileRule, Rewrite: rewrite.Rule, Trace: trace);
         }
 
@@ -99,21 +125,21 @@ public static class RoutePlanner
             var browser = settings.Browsers.FirstOrDefault(b => b.Id == rule.TargetBrowserId);
             if (browser is null || !browser.IsInstalled)
             {
-                trace.Add($"Rule \"{rule.Name}\" matched but its browser is missing; checking the next rule.");
+                trace.Add(new(RouteStepKind.RuleBrowserMissing, rule.Name));
                 continue;
             }
 
             if (settings.General.OpenDirectlyOnRuleMatch)
             {
-                trace.Add($"Rule \"{rule.Name}\" → {browser.Name}{(rule.OpenPrivate ? " (private)" : "")}");
+                trace.Add(new(RouteStepKind.RuleOpens, rule.Name, browser.Name, rule.OpenPrivate));
                 return new RoutePlan(original, url, RouteAction.OpenInBrowser, browser, rule.OpenPrivate, Rule: rule, Rewrite: rewrite.Rule, Trace: trace);
             }
 
-            trace.Add($"Rule \"{rule.Name}\" suggests {browser.Name}; asking the user.");
+            trace.Add(new(RouteStepKind.RuleSuggests, rule.Name, browser.Name));
             return new RoutePlan(original, url, RouteAction.ShowPicker, browser, rule.OpenPrivate, Rule: rule, Rewrite: rewrite.Rule, Trace: trace);
         }
 
-        trace.Add("No rule matched; asking the user.");
+        trace.Add(new(RouteStepKind.NoRule));
         return new RoutePlan(original, url, RouteAction.ShowPicker, Rewrite: rewrite.Rule, Trace: trace);
     }
 

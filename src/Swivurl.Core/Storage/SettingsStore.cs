@@ -43,6 +43,8 @@ public sealed class SettingsStore(string path)
         try
         {
             var settings = Deserialize(json);
+            if (settings.SchemaVersion > Settings.CurrentSchemaVersion)
+                KeepNewerCopy(settings.SchemaVersion);
             SettingsMigrator.Migrate(settings);
             return settings;
         }
@@ -100,6 +102,27 @@ public sealed class SettingsStore(string path)
             throw new JsonException($"This file comes from a newer Swivurl (settings version {settings.SchemaVersion}).");
         SettingsMigrator.Migrate(settings);
         return settings;
+    }
+
+    /// <summary>
+    /// The file was written by a newer Swivurl (the user went back to an older version). This version
+    /// keeps what it understands and saves without the rest, so a copy of the newer file is kept first,
+    /// once, for going forward again.
+    /// </summary>
+    private void KeepNewerCopy(int version)
+    {
+        string copy = $"{FilePath}.from-version-{version}";
+        if (File.Exists(copy))
+            return;
+        try
+        {
+            File.Copy(FilePath, copy);
+            Log.Warn($"Settings come from a newer Swivurl (version {version}); kept a copy before saving");
+        }
+        catch (Exception ex) when (ex is IOException or UnauthorizedAccessException)
+        {
+            Log.Warn($"Could not keep a copy of newer settings: {ex.Message}");
+        }
     }
 
     /// <summary>

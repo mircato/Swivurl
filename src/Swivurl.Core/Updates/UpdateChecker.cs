@@ -79,8 +79,11 @@ public sealed class UpdateChecker : IDisposable
         if (asset is null)
             return null;
 
-        string? sha = asset.Digest is { } d && d.StartsWith("sha256:", StringComparison.OrdinalIgnoreCase) ? d[7..] : null;
-        return new UpdateInfo(version, release.HtmlUrl ?? "", release.Body ?? "", asset.Name, asset.BrowserDownloadUrl, asset.Size, sha);
+        // Without GitHub's checksum there is nothing to check the download against, and an unchecked file
+        // must never be run: such a release is not offered (install it by hand from the release page).
+        if (asset.Digest is not { } d || !d.StartsWith("sha256:", StringComparison.OrdinalIgnoreCase) || d.Length != 7 + 64 || asset.Size <= 0)
+            return null;
+        return new UpdateInfo(version, release.HtmlUrl ?? "", release.Body ?? "", asset.Name, asset.BrowserDownloadUrl, asset.Size, d[7..]);
     }
 
     /// <summary>"v2.1.0" or "2.1" → a version with unset parts as zero.</summary>
@@ -97,9 +100,18 @@ public sealed class UpdateChecker : IDisposable
         return new Version(v.Major, v.Minor, Math.Max(v.Build, 0));
     }
 
-    /// <summary>Setups come over https only; plain http is allowed for a local test server.</summary>
-    private static bool IsAllowed(Uri uri) =>
-        uri.Scheme == Uri.UriSchemeHttps || (uri.Scheme == Uri.UriSchemeHttp && uri.IsLoopback);
+    /// <summary>
+    /// Setups come over https from GitHub's release downloads; a custom feed (tests) may use any https
+    /// host, or plain http on this machine.
+    /// </summary>
+    private static bool IsAllowed(Uri uri)
+    {
+        bool customFeed = Environment.GetEnvironmentVariable(FeedVariable) is { Length: > 0 };
+        if (!customFeed)
+            return uri.Scheme == Uri.UriSchemeHttps && uri.Host.Equals("github.com", StringComparison.OrdinalIgnoreCase)
+                && uri.AbsolutePath.Contains("/releases/download/", StringComparison.Ordinal);
+        return uri.Scheme == Uri.UriSchemeHttps || (uri.Scheme == Uri.UriSchemeHttp && uri.IsLoopback);
+    }
 
     /// <summary>
     /// Downloads the setup into the local data folder and checks its size and, when the feed gives one,
@@ -117,9 +129,18 @@ public sealed class UpdateChecker : IDisposable
         string target = Path.Combine(dir, Path.GetFileName(update.SetupName));
         string partial = target + ".part";
 
-        using var response = await _http.GetAsync(update.DownloadUrl, HttpCompletionOption.ResponseHeadersRead, cancellationToken).ConfigureAwait(false);
+        if (update.Sha256 is null || update.Size <= 0)
+            throw new InvalidDataException("The release has no checksum to verify the download against.");
+
+        // Give up on a stalled download (no data for a minute) and on one that takes unreasonably long overall.
+        using var overall = CancellationTokenSource.CreateLinkedTokenSource(cancellationToken);
+        overall.CancelAfter(TimeSpan.FromMinutes(15));
+        using var stall = CancellationTokenSource.CreateLinkedTokenSource(overall.Token);
+        stall.CancelAfter(StallTimeout);
+
+        using var response = await _http.GetAsync(update.DownloadUrl, HttpCompletionOption.ResponseHeadersRead, stall.Token).ConfigureAwait(false);
         response.EnsureSuccessStatusCode();
-        long total = response.Content.Headers.ContentLength ?? update.Size;
+        long total = update.Size;
 
         using var sha = IncrementalHash.CreateHash(HashAlgorithmName.SHA256);
         long received = 0;
@@ -128,8 +149,21 @@ public sealed class UpdateChecker : IDisposable
         {
             var buffer = new byte[81920];
             int read;
-            while ((read = await source.ReadAsync(buffer, cancellationToken).ConfigureAwait(false)) > 0)
+            while (true)
             {
+                stall.CancelAfter(StallTimeout);
+                try
+                {
+                    read = await source.ReadAsync(buffer, stall.Token).ConfigureAwait(false);
+                }
+                catch (OperationCanceledException) when (!cancellationToken.IsCancellationRequested)
+                {
+                    throw Fail(overall.IsCancellationRequested ? "The download took too long." : "The download stopped responding.");
+                }
+                if (read == 0)
+                    break;
+                if (received + read > update.Size)
+                    throw Fail("The download is larger than the published file.");
                 await file.WriteAsync(buffer.AsMemory(0, read), cancellationToken).ConfigureAwait(false);
                 sha.AppendData(buffer, 0, read);
                 received += read;
@@ -139,21 +173,26 @@ public sealed class UpdateChecker : IDisposable
         }
 
         string actual = Convert.ToHexStringLower(sha.GetHashAndReset());
-        if (update.Size > 0 && received != update.Size)
+        if (received != update.Size)
             throw Fail($"The download is incomplete ({received} of {update.Size} bytes).");
-        if (update.Sha256 is { } expected && !expected.Equals(actual, StringComparison.OrdinalIgnoreCase))
+        if (!update.Sha256.Equals(actual, StringComparison.OrdinalIgnoreCase))
             throw Fail("The download does not match the published checksum.");
 
         File.Move(partial, target, overwrite: true);
         Log.Info($"Downloaded update {update.Version} ({received} bytes, sha256 {actual})");
         return target;
 
+        // Thrown from inside the download loop too, while the file is still open: the next download
+        // clears the folder, so a leftover part file is harmless.
         InvalidDataException Fail(string message)
         {
-            try { File.Delete(partial); } catch (IOException) { }
+            try { File.Delete(partial); } catch (IOException) { } catch (UnauthorizedAccessException) { }
             return new InvalidDataException(message);
         }
     }
+
+    /// <summary>How long the download may go without receiving anything. Settable for tests.</summary>
+    public TimeSpan StallTimeout { get; init; } = TimeSpan.FromSeconds(60);
 
     public void Dispose() => _http.Dispose();
 }

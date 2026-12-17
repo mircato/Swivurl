@@ -10,6 +10,25 @@ public static partial class ShellLink
     {
         var clsid = new Guid("00021401-0000-0000-C000-000000000046"); // CLSID_ShellLink
         var iid = typeof(IShellLinkW).GUID;
+
+        // Called from the installer's worker thread too, which may not have joined COM yet. S_OK and
+        // S_FALSE must be balanced with CoUninitialize; RPC_E_CHANGED_MODE means the thread already has
+        // another apartment, which works just as well.
+        int init = CoInitializeEx(0, 0 /* COINIT_MULTITHREADED */);
+        bool joined = init >= 0;
+        try
+        {
+            CreateInitialized(clsid, iid, linkPath, targetPath, arguments, description, iconPath);
+        }
+        finally
+        {
+            if (joined)
+                CoUninitialize();
+        }
+    }
+
+    private static void CreateInitialized(Guid clsid, Guid iid, string linkPath, string targetPath, string? arguments, string? description, string? iconPath)
+    {
         Marshal.ThrowExceptionForHR(CoCreateInstance(clsid, 0, 1 /* CLSCTX_INPROC_SERVER */, iid, out nint unknown));
         try
         {
@@ -30,6 +49,12 @@ public static partial class ShellLink
             Marshal.Release(unknown);
         }
     }
+
+    [LibraryImport("ole32.dll")]
+    private static partial int CoInitializeEx(nint reserved, uint coInit);
+
+    [LibraryImport("ole32.dll")]
+    private static partial void CoUninitialize();
 
     [LibraryImport("ole32.dll")]
     private static partial int CoCreateInstance(in Guid clsid, nint outer, uint context, in Guid iid, out nint instance);

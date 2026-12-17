@@ -170,15 +170,31 @@ internal static class HistoryPage
         Grid.SetColumn(text, 1);
         grid.Children.Add(text);
 
-        var actions = Ui.Row(
-            Ui.IconButton("", CopyLink.Replace(" (Ctrl+C)", ""), () =>
+        Button? copy = null;
+        copy = Ui.IconButton("", CopyLink.Replace(" (Ctrl+C)", ""), () =>
+        {
+            var package = new DataPackage();
+            package.SetText(entry.Url);
+            try
             {
-                var package = new DataPackage();
-                package.SetText(entry.Url);
-                try { Clipboard.SetContent(package); }
-                catch (System.Runtime.InteropServices.COMException) { } // another app holds the clipboard
-            }),
-            Ui.IconButton("", T("Open again", "فتح مرة أخرى"), () => w.Host.Handle(new LaunchRequest { Url = entry.Url, OriginalUrl = entry.Url })));
+                Clipboard.SetContent(package);
+                if (copy!.Content is FontIcon icon) icon.Glyph = "\uE73E"; // checkmark: copied
+            }
+            catch (System.Runtime.InteropServices.COMException)
+            {
+                w.Notify(Strings.CopyFailed, InfoBarSeverity.Warning); // another app holds the clipboard
+            }
+        });
+        var actions = Ui.Row(
+            copy,
+            Ui.IconButton("", T("Open again", "فتح مرة أخرى"), () => w.Host.Handle(new LaunchRequest
+            {
+                Url = entry.Url,
+                OriginalUrl = entry.Url,
+                // Routed as the first time: the same app for app rules, and the browser it went to suggested.
+                SourceApp = entry.SourceApp,
+                SuggestedBrowserId = w.Settings.Browsers.FirstOrDefault(b => !b.Hidden && b.Name == entry.Target)?.Id,
+            })));
         actions.Spacing = 0;
         Grid.SetColumn(actions, 2);
         grid.Children.Add(actions);

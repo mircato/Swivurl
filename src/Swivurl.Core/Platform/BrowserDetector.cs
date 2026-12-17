@@ -20,7 +20,54 @@ public static class BrowserDetector
             foreach (var hive in new[] { RegistryHive.CurrentUser, RegistryHive.LocalMachine })
                 Scan(hive, view, found, seen);
 
+        // Some browsers (portable builds, some Store installs) only list themselves for Default apps.
+        foreach (var view in views)
+            foreach (var hive in new[] { RegistryHive.CurrentUser, RegistryHive.LocalMachine })
+                ScanRegisteredApplications(hive, view, found, seen);
+
         return found;
+    }
+
+    /// <summary>
+    /// RegisteredApplications → Capabilities → URLAssociations\https → its ProgId's open command. A Store
+    /// (MSIX) app whose ProgId has no command can only be started by Windows, not with a link and
+    /// switches, so it is left for the user to add by hand.
+    /// </summary>
+    private static void ScanRegisteredApplications(RegistryHive hive, RegistryView view, List<BrowserEntry> found, HashSet<string> seen)
+    {
+        try
+        {
+            using var root = RegistryKey.OpenBaseKey(hive, view);
+            using var registered = root.OpenSubKey(@"SOFTWARE\RegisteredApplications");
+            if (registered is null)
+                return;
+            using var classes = RegistryKey.OpenBaseKey(RegistryHive.ClassesRoot, view);
+
+            foreach (var appName in registered.GetValueNames())
+            {
+                if (registered.GetValue(appName) is not string capabilitiesPath || capabilitiesPath.Length == 0)
+                    continue;
+                using var capabilities = root.OpenSubKey(capabilitiesPath);
+                using var urls = capabilities?.OpenSubKey("URLAssociations");
+                if (urls?.GetValue("https") is not string progId || progId.Length == 0 ||
+                    progId.Equals("SwivurlURL", StringComparison.OrdinalIgnoreCase))
+                    continue;
+
+                using var command = classes.OpenSubKey($@"{progId}\shell\open\command");
+                if (command?.GetValue(null) is not string cmd)
+                    continue;
+                string? exe = ExecutableFromCommand(cmd);
+                if (exe is null || !File.Exists(exe) || IsIgnored(exe) || !seen.Add(exe))
+                    continue;
+
+                string name = capabilities?.GetValue("ApplicationName") is string n && n.Length > 0 && !n.StartsWith('@') ? n : appName;
+                found.Add(new BrowserEntry { Id = StableId(exe), Name = name, ExecutablePath = exe });
+            }
+        }
+        catch (Exception ex) when (ex is System.Security.SecurityException or UnauthorizedAccessException or IOException)
+        {
+            Log.Warn($"Could not scan registered applications in {hive}/{view}: {ex.Message}");
+        }
     }
 
     private static void Scan(RegistryHive hive, RegistryView view, List<BrowserEntry> found, HashSet<string> seen)
@@ -57,10 +104,14 @@ public static class BrowserDetector
         }
     }
 
-    // Internet Explorer is still registered on Windows 10/11 but only redirects to Edge.
+    // Internet Explorer is still registered on Windows 10/11 but only redirects to Edge; Swivurl itself
+    // and the BrowserPicker it replaces pass links on rather than showing them.
     internal static bool IsIgnored(string exe) =>
-        Path.GetFileName(exe).Equals("iexplore.exe", StringComparison.OrdinalIgnoreCase) ||
-        Path.GetFileName(exe).Equals("Swivurl.exe", StringComparison.OrdinalIgnoreCase);
+        Path.GetFileName(exe) is var file &&
+        (file.Equals("iexplore.exe", StringComparison.OrdinalIgnoreCase) ||
+         file.Equals("Swivurl.exe", StringComparison.OrdinalIgnoreCase) ||
+         file.Equals("Swivurl.App.exe", StringComparison.OrdinalIgnoreCase) ||
+         file.Equals("BrowserPicker.exe", StringComparison.OrdinalIgnoreCase));
 
     internal static string? ExecutableFromCommand(string command)
     {

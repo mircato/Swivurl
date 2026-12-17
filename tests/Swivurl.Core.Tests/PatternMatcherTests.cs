@@ -90,4 +90,13 @@ public class PatternMatcherTests
     [InlineData("   ")]
     public void Empty_pattern_never_matches(string? pattern) =>
         Assert.False(PatternMatcher.IsMatch("https://a.com", pattern, PatternKind.Auto));
+
+    [Theory]
+    [InlineData("https://مثال.مصر/صفحة", "مثال.مصر", true)]
+    [InlineData("https://xn--mgbh0fb.xn--wgbh1c/", "مثال.مصر", true)]
+    [InlineData("https://مثال.مصر/", "xn--mgbh0fb.xn--wgbh1c", true)]
+    [InlineData("https://sub.xn--mgbh0fb.xn--wgbh1c/", "*.مثال.مصر", true)]
+    [InlineData("https://bücher.de/", "مثال.مصر", false)]
+    public void Non_latin_domains_match_in_either_form(string url, string pattern, bool expected) =>
+        Assert.Equal(expected, PatternMatcher.IsMatch(url, pattern, PatternKind.Auto));
 }

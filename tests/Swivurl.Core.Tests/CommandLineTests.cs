@@ -40,12 +40,21 @@ public partial class CommandLineTests
         Assert.Equal(["chrome.exe", "--new-window", "--profile-directory=Profile 1", "--incognito", "https://a.com/?x=1"], ParseArgs("chrome.exe " + cmd.Arguments));
     }
 
+    [Fact]
+    public void An_unknown_browser_without_a_private_switch_is_never_opened_in_a_normal_window_instead()
+    {
+        var browser = new Models.BrowserEntry { Name = "Odd", ExecutablePath = @"C:\x\oddbrowser.exe" };
+        Assert.Throws<PrivateWindowUnknownException>(() => LaunchCommandBuilder.ForBrowser(browser, "https://a.com/", openPrivate: true));
+        browser.PrivateArgument = "--private";
+        Assert.Contains("--private", LaunchCommandBuilder.ForBrowser(browser, "https://a.com/", openPrivate: true).Arguments);
+    }
+
     [Theory]
     [InlineData(@"C:\x\msedge.exe", "--inprivate")]
     [InlineData(@"C:\x\firefox.exe", "-private-window")]
     [InlineData(@"C:\x\opera.exe", "--private")]
-    [InlineData(@"C:\x\research.exe", "--incognito")] // not mistaken for Arc any more
-    public void Private_switch_depends_on_browser(string exe, string expected) =>
+    [InlineData(@"C:\x\research.exe", null)] // not mistaken for Arc any more, and no guessed switch
+    public void Private_switch_depends_on_browser(string exe, string? expected) =>
         Assert.Equal(expected, BrowserKind.DefaultPrivateArgument(exe));
 
     [Fact]

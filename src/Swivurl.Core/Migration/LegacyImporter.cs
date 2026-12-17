@@ -14,7 +14,22 @@ public sealed class ImportReport
     public int RewriteRulesImported { get; set; }
     public int FileRulesImported { get; set; }
     public int HistoryImported { get; set; }
-    public List<string> Skipped { get; } = [];
+    public List<SkippedItem> Skipped { get; } = [];
+}
+
+public enum SkipReason { BrowserNotFound, BrowserUnsupported, RewriteMatchesEverything, Scripting, CloudSync }
+
+/// <summary>Something not imported, and why. Data, so the app can say it in the user's language.</summary>
+public sealed record SkippedItem(SkipReason Reason, string? Name = null)
+{
+    public override string ToString() => Reason switch
+    {
+        SkipReason.BrowserNotFound => $"Rule \"{Name}\": browser not found",
+        SkipReason.BrowserUnsupported => $"Browser \"{Name}\" (no longer supported)",
+        SkipReason.RewriteMatchesEverything => $"Rewrite rule \"{Name}\": matches every link",
+        SkipReason.Scripting => "Scripting is not part of this version",
+        _ => "Cloud sync is not part of this version",
+    };
 }
 
 /// <summary>
@@ -36,6 +51,8 @@ public static class LegacyImporter
         history = [];
         using var doc = JsonDocument.Parse(json, new JsonDocumentOptions { AllowTrailingCommas = true, CommentHandling = JsonCommentHandling.Skip });
         var root = doc.RootElement;
+        if (root.ValueKind != JsonValueKind.Object)
+            throw new JsonException("This is not a BrowserPicker settings file.");
 
         var idMap = ImportBrowsers(root, target, report);
         string? Map(string? oldId) => oldId is not null && idMap.TryGetValue(oldId, out var id) ? id : null;
@@ -43,7 +60,7 @@ public static class LegacyImporter
         // Old evaluation order: advanced rules, then app rules, then URL rules. Keep it.
         foreach (var r in Array(root, "AdvancedRules"))
         {
-            if (Map(S(r, "TargetBrowserId")) is not { } browserId) { report.Skipped.Add($"Rule \"{S(r, "Name")}\": browser not found"); continue; }
+            if (Map(S(r, "TargetBrowserId")) is not { } browserId) { report.Skipped.Add(new(SkipReason.BrowserNotFound, S(r, "Name"))); continue; }
             var rule = new Rule
             {
                 Name = S(r, "Name") ?? "",
@@ -57,28 +74,26 @@ public static class LegacyImporter
                 OpenPrivate = B(r, "OpenInPrivate"),
             };
             if (NullIfEmpty(S(r, "ProcessName")) is { } proc) rule.SourceApps.Add(proc);
-            target.Rules.Add(rule);
-            report.RulesImported++;
+            AddRule(target, rule, report);
         }
 
         foreach (var r in Array(root, "AppRules"))
         {
-            if (Map(S(r, "TargetBrowserId")) is not { } browserId) { report.Skipped.Add($"App rule \"{S(r, "Name")}\": browser not found"); continue; }
-            target.Rules.Add(new Rule
+            if (Map(S(r, "TargetBrowserId")) is not { } browserId) { report.Skipped.Add(new(SkipReason.BrowserNotFound, S(r, "Name") ?? S(r, "ProcessName"))); continue; }
+            AddRule(target, new Rule
             {
                 Name = S(r, "Name") ?? S(r, "ProcessName") ?? "",
                 Enabled = B(r, "Enabled", true),
                 SourceApps = [S(r, "ProcessName") ?? "*"],
                 TargetBrowserId = browserId,
                 OpenPrivate = B(r, "OpenInPrivate"),
-            });
-            report.RulesImported++;
+            }, report);
         }
 
         foreach (var r in Array(root, "Rules"))
         {
-            if (Map(S(r, "TargetBrowserId")) is not { } browserId) { report.Skipped.Add($"Rule \"{S(r, "Name")}\": browser not found"); continue; }
-            target.Rules.Add(new Rule
+            if (Map(S(r, "TargetBrowserId")) is not { } browserId) { report.Skipped.Add(new(SkipReason.BrowserNotFound, S(r, "Name"))); continue; }
+            AddRule(target, new Rule
             {
                 Name = S(r, "Name") ?? "",
                 Enabled = B(r, "Enabled", true),
@@ -86,20 +101,28 @@ public static class LegacyImporter
                 PatternKind = B(r, "IsRegex") ? PatternKind.Regex : PatternKind.Auto,
                 TargetBrowserId = browserId,
                 OpenPrivate = B(r, "OpenInPrivate"),
-            });
-            report.RulesImported++;
+            }, report);
         }
 
         foreach (var r in Array(root, "RewriteRules"))
         {
             string match = S(r, "MatchPattern") ?? "", replace = S(r, "RewritePattern") ?? "";
             if (match.Length == 0 || replace.Length == 0) continue;
-            var rule = B(r, "IsRegex", true)
+            bool isRegex = B(r, "IsRegex", true);
+            if (!isRegex && match.Trim('*').Length == 0)
+            {
+                // "***" would become a rule that rewrites every link.
+                report.Skipped.Add(new(SkipReason.RewriteMatchesEverything, S(r, "Name")));
+                continue;
+            }
+            var rule = isRegex
                 ? new RewriteRule { Pattern = match, Replacement = replace }
                 // Old non-regex rules replaced a substring; the same as a regex.
                 : new RewriteRule { Pattern = "^(.*?)" + Regex.Escape(match.Trim('*')) + "(.*)$", Replacement = "$1" + replace.Replace("$", "$$") + "$2" };
             rule.Name = S(r, "Name") ?? "";
             rule.Enabled = B(r, "Enabled", true);
+            if (target.RewriteRules.Any(x => x.Pattern == rule.Pattern && x.Replacement == rule.Replacement))
+                continue; // imported before
             target.RewriteRules.Add(rule);
             report.RewriteRulesImported++;
         }
@@ -107,6 +130,9 @@ public static class LegacyImporter
         foreach (var r in Array(root, "FileRules"))
         {
             if (string.IsNullOrWhiteSpace(S(r, "TargetAppPath"))) continue;
+            if (target.FileRules.Any(x => string.Equals(x.Extensions, S(r, "Extensions") ?? "", StringComparison.OrdinalIgnoreCase)
+                    && string.Equals(x.AppPath, S(r, "TargetAppPath"), StringComparison.OrdinalIgnoreCase)))
+                continue; // imported before
             target.FileRules.Add(new FileRule
             {
                 Name = S(r, "Name") ?? "",
@@ -150,8 +176,8 @@ public static class LegacyImporter
         history = [.. history.OrderBy(h => h.Time)];
         report.HistoryImported = history.Count;
 
-        if (Has(root, "Scripting") && B(root.GetProperty("Scripting"), "Enabled")) report.Skipped.Add("Scripting is not part of this version");
-        if (Has(root, "CloudSync") && B(root.GetProperty("CloudSync"), "Enabled")) report.Skipped.Add("Cloud sync is not part of this version");
+        if (Has(root, "Scripting") && B(root.GetProperty("Scripting"), "Enabled")) report.Skipped.Add(new(SkipReason.Scripting));
+        if (Has(root, "CloudSync") && B(root.GetProperty("CloudSync"), "Enabled")) report.Skipped.Add(new(SkipReason.CloudSync));
         return report;
     }
 
@@ -166,7 +192,7 @@ public static class LegacyImporter
             string? oldId = S(b, "Id");
             string path = S(b, "ExecutablePath") ?? "";
             if (oldId is null || path.Length == 0) continue;
-            if (BrowserDetector.IsIgnored(path)) { report.Skipped.Add($"Browser \"{S(b, "Name")}\" (no longer supported)"); continue; }
+            if (BrowserDetector.IsIgnored(path)) { report.Skipped.Add(new(SkipReason.BrowserUnsupported, S(b, "Name"))); continue; }
             string? profile = NullIfEmpty(S(b, "ProfileName"));
 
             var existing = target.Browsers.FirstOrDefault(e =>
@@ -219,21 +245,35 @@ public static class LegacyImporter
     private static bool Has(JsonElement e, string name) => e.ValueKind == JsonValueKind.Object && e.TryGetProperty(name, out var v) && v.ValueKind != JsonValueKind.Null;
 
     private static IEnumerable<JsonElement> Array(JsonElement e, string name) =>
-        e.TryGetProperty(name, out var v) && v.ValueKind == JsonValueKind.Array ? v.EnumerateArray().Where(x => x.ValueKind == JsonValueKind.Object) : [];
+        e.ValueKind == JsonValueKind.Object && e.TryGetProperty(name, out var v) && v.ValueKind == JsonValueKind.Array ? v.EnumerateArray().Where(x => x.ValueKind == JsonValueKind.Object) : [];
 
     private static List<string> StringArray(JsonElement e, string name) =>
-        e.TryGetProperty(name, out var v) && v.ValueKind == JsonValueKind.Array
+        e.ValueKind == JsonValueKind.Object && e.TryGetProperty(name, out var v) && v.ValueKind == JsonValueKind.Array
             ? [.. v.EnumerateArray().Where(x => x.ValueKind == JsonValueKind.String).Select(x => x.GetString()!)]
             : [];
 
     private static string? S(JsonElement e, string name) =>
-        e.TryGetProperty(name, out var v) && v.ValueKind == JsonValueKind.String ? v.GetString() : null;
+        e.ValueKind == JsonValueKind.Object && e.TryGetProperty(name, out var v) && v.ValueKind == JsonValueKind.String ? v.GetString() : null;
 
     private static bool B(JsonElement e, string name, bool fallback = false) =>
-        e.TryGetProperty(name, out var v) && v.ValueKind is JsonValueKind.True or JsonValueKind.False ? v.GetBoolean() : fallback;
+        e.ValueKind == JsonValueKind.Object && e.TryGetProperty(name, out var v) && v.ValueKind is JsonValueKind.True or JsonValueKind.False ? v.GetBoolean() : fallback;
 
     private static int I(JsonElement e, string name) =>
-        e.TryGetProperty(name, out var v) && v.ValueKind == JsonValueKind.Number && v.TryGetInt32(out int i) ? i : 0;
+        e.ValueKind == JsonValueKind.Object && e.TryGetProperty(name, out var v) && v.ValueKind == JsonValueKind.Number && v.TryGetInt32(out int i) ? i : 0;
+
+    /// <summary>Adds a rule unless the same one is there already (the same file imported twice).</summary>
+    private static void AddRule(Settings target, Rule rule, ImportReport report)
+    {
+        bool same = target.Rules.Any(x =>
+            x.Name == rule.Name && x.UrlPattern == rule.UrlPattern && x.PatternKind == rule.PatternKind &&
+            x.TargetBrowserId == rule.TargetBrowserId && x.OpenPrivate == rule.OpenPrivate && x.Days == rule.Days &&
+            x.StartTime == rule.StartTime && x.EndTime == rule.EndTime &&
+            x.SourceApps.SequenceEqual(rule.SourceApps, StringComparer.OrdinalIgnoreCase));
+        if (same)
+            return;
+        target.Rules.Add(rule);
+        report.RulesImported++;
+    }
 
     private static string? NullIfEmpty(string? s) => string.IsNullOrWhiteSpace(s) ? null : s.Trim();
 

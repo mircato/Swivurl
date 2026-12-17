@@ -86,6 +86,34 @@ public sealed class ProfileDetectorTests : IDisposable
     }
 
     [Fact]
+    public void Firefox_channels_sharing_profiles_ini_keep_their_own_default_and_the_named_ones()
+    {
+        string dir = Path.Combine(Roaming, @"Mozilla\Firefox");
+        foreach (var p in new[] { "a.default-release", "b.dev-edition-default", "c.default-nightly", "d.work" })
+            Directory.CreateDirectory(Path.Combine(dir, "Profiles", p));
+        File.WriteAllText(Path.Combine(dir, "profiles.ini"),
+            "[Profile0]\nName=default-release\nIsRelative=1\nPath=Profiles/a.default-release\n\n" +
+            "[Profile1]\nName=dev-edition-default\nIsRelative=1\nPath=Profiles/b.dev-edition-default\n\n" +
+            "[Profile2]\nName=default-nightly\nIsRelative=1\nPath=Profiles/c.default-nightly\n\n" +
+            "[Profile3]\nName=work\nIsRelative=1\nPath=Profiles/d.work\n");
+
+        Assert.Equal(["default-release", "work"], Detector.Detect(@"C:\Program Files\Mozilla Firefox\firefox.exe").Select(p => p.Directory));
+        Assert.Equal(["dev-edition-default", "work"], Detector.Detect(@"C:\Program Files\Firefox Developer Edition\firefox.exe").Select(p => p.Directory));
+        Assert.Equal(["default-nightly", "work"], Detector.Detect(@"C:\Program Files\Firefox Nightly\firefox.exe").Select(p => p.Directory));
+    }
+
+    [Fact]
+    public void Chromium_installed_outside_the_usual_folders_still_finds_its_profiles()
+    {
+        string data = Path.Combine(Local, @"Google\Chrome\User Data");
+        Directory.CreateDirectory(Path.Combine(data, "Default"));
+        Directory.CreateDirectory(Path.Combine(data, "Profile 1"));
+        File.WriteAllText(Path.Combine(data, "Local State"), TwoProfiles);
+        Assert.Equal(2, Detector.Detect(@"D:\Apps\Google\Chrome\Application\chrome.exe").Count);
+        Assert.Empty(Detector.Detect(@"D:\Apps\Nobody\Chrome\Application\chrome.exe"));
+    }
+
+    [Fact]
     public void Profile_entries_copy_the_browsers_extra_arguments()
     {
         string exe = InstallChromium(@"Google\Chrome", "chrome.exe", TwoProfiles);

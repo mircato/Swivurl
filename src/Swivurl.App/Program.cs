@@ -27,6 +27,7 @@ public static class Program
                     return 0;
                 Thread.Sleep(100); // the first instance may still be starting its pipe
             }
+            // Exiting with an error tells the launcher, which then opens the link in a browser instead.
             Log.Warn("Another instance holds the mutex but never answered on the pipe");
             return 1;
         }
@@ -69,6 +70,7 @@ internal static class StartupArgs
             switch (args[i])
             {
                 case "--open" when next is not null: request.Url = next; i++; break;
+                case "--original" when next is not null: request.OriginalUrl = next; i++; break;
                 case "--source" when next is not null: request.SourceApp = next; i++; break;
                 case "--suggest" when next is not null: request.SuggestedBrowserId = next; i++; break;
                 case "--private": request.SuggestedPrivate = true; break;

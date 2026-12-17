@@ -4,6 +4,8 @@ using Swivurl.Core.Updates;
 
 namespace Swivurl.Core.Tests;
 
+// Sets a process-wide environment variable: no other test (or launcher it starts) may run meanwhile.
+[Collection(ProcessEnvironment.Name)]
 public class UpdateCheckerTests
 {
     private sealed class FakeHandler(Func<HttpRequestMessage, HttpResponseMessage> respond) : HttpMessageHandler
@@ -18,7 +20,7 @@ public class UpdateCheckerTests
     {
         TagName = tag,
         HtmlUrl = "https://github.com/o/r/releases/tag/" + tag,
-        Assets = [.. assets.Select(a => new GitHubAsset { Name = a, BrowserDownloadUrl = "https://github.com/o/r/releases/download/" + tag + "/" + a, Size = 10 })],
+        Assets = [.. assets.Select(a => new GitHubAsset { Name = a, BrowserDownloadUrl = "https://github.com/o/r/releases/download/" + tag + "/" + a, Size = 10, Digest = "sha256:" + new string('a', 64) })],
     };
 
     [Theory]
@@ -66,8 +68,20 @@ public class UpdateCheckerTests
     public void The_digest_becomes_the_expected_checksum()
     {
         var release = Release("v2.1.0", "SwivurlSetup-2.1.0-x64.exe");
-        release.Assets[0].Digest = "sha256:ABC123";
-        Assert.Equal("ABC123", UpdateChecker.Pick(release, Current, "x64")!.Sha256);
+        string sha = string.Concat(Enumerable.Repeat("ABC1", 16));
+        release.Assets[0].Digest = "sha256:" + sha;
+        Assert.Equal(sha, UpdateChecker.Pick(release, Current, "x64")!.Sha256);
+    }
+
+    [Theory]
+    [InlineData(null)]
+    [InlineData("sha256:abc")]
+    [InlineData("md5:0123456789abcdef0123456789abcdef")]
+    public void A_setup_without_a_usable_checksum_is_never_offered(string? digest)
+    {
+        var release = Release("v2.1.0", "SwivurlSetup-2.1.0-x64.exe");
+        release.Assets[0].Digest = digest;
+        Assert.Null(UpdateChecker.Pick(release, Current, "x64"));
     }
 
     [Fact]
@@ -75,8 +89,8 @@ public class UpdateCheckerTests
     {
         const string json = """
             {"tag_name":"v2.2.0","html_url":"https://github.com/o/r/releases/tag/v2.2.0","body":"Fixes","draft":false,"prerelease":false,
-             "assets":[{"name":"SwivurlSetup-2.2.0-x64.exe","browser_download_url":"https://github.com/o/r/releases/download/v2.2.0/SwivurlSetup-2.2.0-x64.exe","size":123,"digest":"sha256:aa"},
-                       {"name":"SwivurlSetup-2.2.0-arm64.exe","browser_download_url":"https://github.com/o/r/releases/download/v2.2.0/SwivurlSetup-2.2.0-arm64.exe","size":124}]}
+             "assets":[{"name":"SwivurlSetup-2.2.0-x64.exe","browser_download_url":"https://github.com/o/r/releases/download/v2.2.0/SwivurlSetup-2.2.0-x64.exe","size":123,"digest":"sha256:aaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaa"},
+                       {"name":"SwivurlSetup-2.2.0-arm64.exe","browser_download_url":"https://github.com/o/r/releases/download/v2.2.0/SwivurlSetup-2.2.0-arm64.exe","size":124,"digest":"sha256:bbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbb"}]}
             """;
         Environment.SetEnvironmentVariable(UpdateChecker.FeedVariable, "https://api.github.com/repos/o/r/releases/latest");
         try
@@ -125,9 +139,68 @@ public class UpdateCheckerTests
 
             var badHash = good with { Sha256 = new string('0', 64) };
             await Assert.ThrowsAsync<InvalidDataException>(() => checker.DownloadAsync(badHash, null, ct, dir));
-            var badSize = good with { Size = 99, Sha256 = null };
+            var badSize = good with { Size = 99 };
             await Assert.ThrowsAsync<InvalidDataException>(() => checker.DownloadAsync(badSize, null, ct, dir));
+            var noChecksum = good with { Sha256 = null };
+            await Assert.ThrowsAsync<InvalidDataException>(() => checker.DownloadAsync(noChecksum, null, ct, dir));
             Assert.Empty(Directory.GetFiles(dir)); // the failed attempts left nothing, and the earlier file was replaced
+        }
+        finally
+        {
+            Directory.Delete(dir, recursive: true);
+        }
+    }
+
+    [Fact]
+    public async Task A_download_larger_than_published_is_stopped()
+    {
+        byte[] payload = new byte[200_000];
+        string dir = Path.Combine(Path.GetTempPath(), "swivurl-update-test-" + Guid.NewGuid().ToString("N"));
+        using var checker = new UpdateChecker(Current, new FakeHandler(_ => new HttpResponseMessage(HttpStatusCode.OK) { Content = new ByteArrayContent(payload) }));
+        try
+        {
+            var update = new UpdateInfo(new Version(2, 1, 0), "", "", "SwivurlSetup-2.1.0-x64.exe", "https://h/s.exe", 1000, new string('a', 64));
+            var ex = await Assert.ThrowsAsync<InvalidDataException>(() => checker.DownloadAsync(update, null, TestContext.Current.CancellationToken, dir));
+            Assert.Contains("larger", ex.Message);
+        }
+        finally
+        {
+            Directory.Delete(dir, recursive: true);
+        }
+    }
+
+    private sealed class StalledStream : Stream
+    {
+        public override bool CanRead => true;
+        public override bool CanSeek => false;
+        public override bool CanWrite => false;
+        public override long Length => throw new NotSupportedException();
+        public override long Position { get => 0; set => throw new NotSupportedException(); }
+        public override void Flush() { }
+        public override int Read(byte[] buffer, int offset, int count) => throw new NotSupportedException();
+        public override async ValueTask<int> ReadAsync(Memory<byte> buffer, CancellationToken cancellationToken = default)
+        {
+            await Task.Delay(Timeout.Infinite, cancellationToken);
+            return 0;
+        }
+        public override long Seek(long offset, SeekOrigin origin) => throw new NotSupportedException();
+        public override void SetLength(long value) => throw new NotSupportedException();
+        public override void Write(byte[] buffer, int offset, int count) => throw new NotSupportedException();
+    }
+
+    [Fact]
+    public async Task A_stalled_download_gives_up()
+    {
+        string dir = Path.Combine(Path.GetTempPath(), "swivurl-update-test-" + Guid.NewGuid().ToString("N"));
+        using var checker = new UpdateChecker(Current, new FakeHandler(_ => new HttpResponseMessage(HttpStatusCode.OK) { Content = new StreamContent(new StalledStream()) }))
+        {
+            StallTimeout = TimeSpan.FromMilliseconds(300),
+        };
+        try
+        {
+            var update = new UpdateInfo(new Version(2, 1, 0), "", "", "SwivurlSetup-2.1.0-x64.exe", "https://h/s.exe", 1000, new string('a', 64));
+            var ex = await Assert.ThrowsAsync<InvalidDataException>(() => checker.DownloadAsync(update, null, TestContext.Current.CancellationToken, dir));
+            Assert.Contains("stopped responding", ex.Message);
         }
         finally
         {

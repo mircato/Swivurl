@@ -228,17 +228,20 @@ public sealed class Installer(string installDir, string startMenuDir, RegistryKe
     /// <summary>Stops running copies from the install folder (they lock their files).</summary>
     public void StopRunningCopies(TimeSpan wait)
     {
-        // Ask politely first: the app saves nothing on exit, but this removes its tray icon cleanly.
-        // Not in the sandbox: the pipe is shared, so it would close a real copy running elsewhere.
-        if (!Storage.AppPaths.IsRedirected)
-            Ipc.PipeChannel.TrySend(new Ipc.LaunchRequest { Command = Ipc.LaunchRequest.ExitCommand });
+        // Ask politely first: the app finishes writing settings and removes its tray icon. A sandbox has its
+        // own pipe, so this never reaches a real copy running elsewhere.
+        Ipc.PipeChannel.TrySend(new Ipc.LaunchRequest { Command = Ipc.LaunchRequest.ExitCommand });
 
-        foreach (var name in new[] { Path.GetFileNameWithoutExtension(AppExe) })
+        // The launcher too: one may still be expanding a short link or waiting for the app, holding its file.
+        // It finishes within seconds; only one that does not is stopped.
+        foreach (var name in new[] { Path.GetFileNameWithoutExtension(AppExe), Path.GetFileNameWithoutExtension(LauncherExe) })
         {
             foreach (var process in Process.GetProcessesByName(name))
             {
                 using (process)
                 {
+                    if (process.Id == Environment.ProcessId)
+                        continue; // uninstalling runs from the launcher itself
                     try
                     {
                         string? path = process.MainModule?.FileName;

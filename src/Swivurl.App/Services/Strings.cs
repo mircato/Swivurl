@@ -23,6 +23,42 @@ public static partial class Strings
 
     internal static string T(string en, string ar) => _arabic ? ar : en;
 
+    /// <summary>
+    /// Why something failed, in the user's language. Swivurl's own messages and the common system
+    /// errors are translated; anything else keeps the system's text (which Windows writes in its own
+    /// language, and which the log keeps for bug reports).
+    /// </summary>
+    public static string Reason(Exception ex)
+    {
+        if (!_arabic)
+            return ex.Message;
+        string m = ex.Message;
+        if (m.StartsWith("This file comes from a newer Swivurl", StringComparison.Ordinal))
+            return "هذا الملف من إصدار أحدث من Swivurl. حدّث Swivurl أولًا.";
+        if (m.StartsWith("The download is incomplete", StringComparison.Ordinal))
+            return "التنزيل غير مكتمل.";
+        string? known = m switch
+        {
+            "This is not a BrowserPicker settings file." => "هذا ليس ملف إعدادات BrowserPicker.",
+            "The file is empty." => "الملف فارغ.",
+            "The download took too long." => "استغرق التنزيل وقتًا طويلًا.",
+            "The download stopped responding." => "توقف التنزيل عن الاستجابة.",
+            "The download is larger than the published file." => "التنزيل أكبر من الملف المنشور.",
+            "The download does not match the published checksum." => "الملف الذي تم تنزيله لا يطابق الملف المنشور.",
+            "The release has no checksum to verify the download against." => "لا يحتوي الإصدار على بصمة للتحقق من التنزيل.",
+            "The installer is damaged: the program files are missing from it." => "ملف التثبيت تالف: ملفات البرنامج غير موجودة فيه.",
+            _ => null,
+        };
+        return known ?? ex switch
+        {
+            UnauthorizedAccessException or System.Security.SecurityException => "تم رفض الوصول.",
+            System.Net.Http.HttpRequestException => "تعذّر الاتصال بالإنترنت أو بـ GitHub.",
+            OperationCanceledException => "انتهت المهلة.",
+            System.Text.Json.JsonException => "الملف ليس بصيغة صحيحة.",
+            _ => m,
+        };
+    }
+
     public static string FromApp(string app) => T($"from {app}", $"من {app}");
     public static string SavedAfterAll => T("Your changes are saved now.", "تم حفظ التغييرات الآن.");
     public static string SaveFailed => T("Your changes could not be saved yet; Swivurl keeps trying. Is the settings file open in another program?", "لم تُحفظ التغييرات بعد، وسيواصل Swivurl المحاولة. هل ملف الإعدادات مفتوح في برنامج آخر؟");
@@ -35,8 +71,12 @@ public static partial class Strings
     public static string Hint => T("1–9 open  ·  Shift = private  ·  Esc close",
                                    $"{Ltr("1–9")} للفتح  ·  {Ltr("Shift")} لنافذة خاصة  ·  {Ltr("Esc")} للإغلاق");
 
-    private static string Ltr(string s) => "\u200E" + s + "\u200E";
+    internal static string Ltr(string s) => "\u200E" + s + "\u200E";
     public static string CopyLink => T("Copy link (Ctrl+C)", "نسخ الرابط (Ctrl+C)");
+    public static string PrivateUnknown(string browser) => T(
+        $"Swivurl does not know how {browser} opens a private window. Add its switch in Settings → Browsers → {browser}.",
+        $"لا يعرف Swivurl كيف يفتح {browser} نافذة خاصة. أضف المعامل من الإعدادات ← المتصفحات ← {browser}.");
+    public static string CopyFailed => T("The link could not be copied: another app is using the clipboard. Try again.", "تعذّر نسخ الرابط: تطبيق آخر يستخدم الحافظة. حاول مرة أخرى.");
     public static string Close => T("Close", "إغلاق");
     public static string Suggested => T("Suggested", "مقترح");
     public static string NoBrowsers => T("No browsers found. Install a browser, then open Swivurl again.", "لم يتم العثور على متصفحات. ثبّت متصفحًا ثم افتح Swivurl مرة أخرى.");

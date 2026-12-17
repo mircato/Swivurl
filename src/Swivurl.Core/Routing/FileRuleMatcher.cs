@@ -16,13 +16,25 @@ public static class FileRuleMatcher
             if (!rule.Enabled || string.IsNullOrWhiteSpace(rule.AppPath))
                 continue;
 
-            foreach (var raw in rule.Extensions.Split([',', ';', ' '], StringSplitOptions.RemoveEmptyEntries))
-            {
-                string ext = raw.StartsWith('.') ? raw : "." + raw;
+            foreach (var ext in Extensions(rule.Extensions))
                 if (path.EndsWith(ext, StringComparison.OrdinalIgnoreCase))
                     return rule;
-            }
         }
         return null;
+    }
+
+    /// <summary>
+    /// "pdf", ".pdf" and "*.pdf" all mean ".pdf". Entries with nothing after the dot ("." or "*") are
+    /// dropped: they would match any link whose path ends in a dot, or every link.
+    /// </summary>
+    public static IEnumerable<string> Extensions(string list)
+    {
+        foreach (var raw in list.Split([',', ';', ' '], StringSplitOptions.RemoveEmptyEntries | StringSplitOptions.TrimEntries))
+        {
+            string ext = raw.TrimStart('*').TrimStart('.');
+            if (ext.Length == 0 || ext.Contains('/') || ext.Contains('\\') || ext.Contains('*'))
+                continue;
+            yield return "." + ext;
+        }
     }
 }

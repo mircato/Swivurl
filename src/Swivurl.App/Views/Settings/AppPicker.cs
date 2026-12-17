@@ -123,15 +123,11 @@ internal static class AppPicker
         remover.Height = 24;
         var row = Ui.Row(AppIcon(app?.ExePath, 16), new TextBlock { Text = SourceAppDetector.FriendlyName(name), VerticalAlignment = VerticalAlignment.Center }, remover);
         row.Spacing = 6;
-        var chip = new Border
-        {
-            Child = row,
-            Padding = new Thickness(10, 2, 2, 2),
-            CornerRadius = new CornerRadius(14),
-            BorderThickness = new Thickness(1),
-            Background = (Brush)Application.Current.Resources["SubtleFillColorSecondaryBrush"],
-            BorderBrush = (Brush)Application.Current.Resources["CardStrokeColorDefaultBrush"],
-        };
+        var chip = Ui.Themed<Border>("Border", ("Background", "SubtleFillColorSecondaryBrush"), ("BorderBrush", "CardStrokeColorDefaultBrush"));
+        chip.Child = row;
+        chip.Padding = new Thickness(10, 2, 2, 2);
+        chip.CornerRadius = new CornerRadius(14);
+        chip.BorderThickness = new Thickness(1);
         ToolTipService.SetToolTip(chip, name);
         return chip;
     }

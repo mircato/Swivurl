@@ -16,6 +16,7 @@
     <DebuggerSupport>false</DebuggerSupport>
     <MetadataUpdaterSupport>false</MetadataUpdaterSupport>
     <ApplicationIcon>Swivurl.ico</ApplicationIcon>
+    <ApplicationManifest>launcher.manifest</ApplicationManifest>
   </PropertyGroup>
   <ItemGroup>
     <ProjectReference Include="..\Swivurl.Core\Swivurl.Core.csproj" />

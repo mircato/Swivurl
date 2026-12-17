@@ -131,4 +131,26 @@ public class ShortLinkExpanderTests
         using var expander = new ShortLinkExpander(handler);
         Assert.Equal("https://example.org/doc#theirs", await expander.ExpandAsync("https://bit.ly/doc#mine", Timeout, TestContext.Current.CancellationToken));
     }
+
+    [Fact]
+    public async Task A_shortener_that_rejects_HEAD_with_400_is_asked_with_GET()
+    {
+        var handler = new FakeHandler(r => r.Method == HttpMethod.Head ? new HttpResponseMessage(HttpStatusCode.BadRequest) : Redirect("https://example.com/real"));
+        using var expander = new ShortLinkExpander(handler);
+        Assert.Equal("https://example.com/real", await expander.ExpandAsync("https://bit.ly/x", Timeout, TestContext.Current.CancellationToken));
+    }
+
+    [Fact]
+    public async Task A_page_that_redirects_itself_is_followed_but_only_to_a_web_link()
+    {
+        static HttpResponseMessage Page(string html) => new(HttpStatusCode.OK) { Content = new StringContent(html, System.Text.Encoding.UTF8, "text/html") };
+        using var expander = new ShortLinkExpander(new FakeHandler(r => r.Method == HttpMethod.Head
+            ? new HttpResponseMessage(HttpStatusCode.OK)
+            : Page("<html><head><META HTTP-EQUIV=\"Refresh\" CONTENT=\"0; URL=https://example.com/a?x=1&amp;y=2\"></head></html>")));
+        Assert.Equal("https://example.com/a?x=1&y=2", await expander.ExpandAsync("https://t.co/x", Timeout, TestContext.Current.CancellationToken));
+
+        Assert.Null(ShortLinkExpander.MetaRefreshTarget("<meta http-equiv='refresh' content='0;url=file:///C:/x'>", "https://t.co/x"));
+        Assert.Equal("https://t.co/next", ShortLinkExpander.MetaRefreshTarget("<meta http-equiv=refresh content='1; url=/next'>", "https://t.co/x"));
+        Assert.Null(ShortLinkExpander.MetaRefreshTarget("<p>no redirect here</p>", "https://t.co/x"));
+    }
 }

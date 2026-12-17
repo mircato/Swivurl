@@ -40,8 +40,16 @@ internal static class GeneralPage
             Ui.Toggle(s.General.LaunchAtStartup, on =>
             {
                 s.General.LaunchAtStartup = on;
+                // Starting with Windows only helps if Swivurl then stays in the notification area.
+                bool trayToo = on && !s.General.KeepRunningInTray;
+                if (trayToo)
+                {
+                    s.General.KeepRunningInTray = true;
+                    w.Host.SetTrayEnabled(true);
+                }
                 w.Save();
                 if (AppHost.SetLaunchAtStartup(on) is { } error) w.Notify(error, InfoBarSeverity.Error);
+                if (trayToo) w.DispatcherQueue.TryEnqueue(w.Refresh);
             })));
 
         page.Children.Add(Ui.Card(
@@ -51,8 +59,16 @@ internal static class GeneralPage
             Ui.Toggle(s.General.KeepRunningInTray, on =>
             {
                 s.General.KeepRunningInTray = on;
+                // Without the tray, a copy started with Windows would only sit there invisibly.
+                bool startupToo = !on && s.General.LaunchAtStartup;
+                if (startupToo)
+                {
+                    s.General.LaunchAtStartup = false;
+                    if (AppHost.SetLaunchAtStartup(false) is { } error) w.Notify(error, InfoBarSeverity.Error);
+                }
                 w.Save();
                 w.Host.SetTrayEnabled(on);
+                if (startupToo) w.DispatcherQueue.TryEnqueue(w.Refresh);
             })));
 
         page.Children.Add(Ui.Card(
@@ -147,7 +163,7 @@ internal static class GeneralPage
         }
         catch (Exception ex) when (ex is IOException or UnauthorizedAccessException)
         {
-            w.Notify(ex.Message, InfoBarSeverity.Error);
+            w.Notify(Reason(ex), InfoBarSeverity.Error);
         }
     }
 
@@ -164,7 +180,7 @@ internal static class GeneralPage
         }
         catch (Exception ex) when (ex is IOException or UnauthorizedAccessException or System.Text.Json.JsonException)
         {
-            w.Notify(T($"This file can't be imported: {ex.Message}", $"لا يمكن استيراد هذا الملف: {ex.Message}"), InfoBarSeverity.Error);
+            w.Notify(T($"This file can't be imported: {Reason(ex)}", $"لا يمكن استيراد هذا الملف: {Reason(ex)}"), InfoBarSeverity.Error);
             return;
         }
 
@@ -189,10 +205,21 @@ internal static class GeneralPage
         target.General = imported.General;
         w.Save();
         Log.Info($"Imported settings from {path}");
-        w.Host.ApplyLanguage();
-        w.ApplyAppearance();
-        w.Rebuild();
+        w.Host.ApplyWholeSettings();
         w.Notify(T("Settings imported.", "تم استيراد الإعدادات."));
+    }
+
+    private static string SkippedText(SkippedItem item)
+    {
+        string name = item.Name ?? "";
+        return item.Reason switch
+        {
+            SkipReason.BrowserNotFound => T($"rule \"{name}\" (its browser is not here)", $"القاعدة \"{name}\" (متصفحها غير موجود)"),
+            SkipReason.BrowserUnsupported => T($"{name} (no longer supported)", $"{name} (لم يعد مدعومًا)"),
+            SkipReason.RewriteMatchesEverything => T($"rewrite rule \"{name}\" (it would change every link)", $"قاعدة إعادة الكتابة \"{name}\" (كانت ستغيّر كل رابط)"),
+            SkipReason.Scripting => T("scripts (not part of this version)", "السكربتات (ليست في هذا الإصدار)"),
+            _ => T("cloud sync (not part of this version)", "المزامنة السحابية (ليست في هذا الإصدار)"),
+        };
     }
 
     private static async Task ImportLegacyAsync(SettingsWindow w)
@@ -207,25 +234,25 @@ internal static class GeneralPage
         try
         {
             var report = LegacyImporter.Import(await File.ReadAllTextAsync(LegacyImporter.DefaultPath), w.Settings, out var history);
-            foreach (var entry in history)
-                w.Host.History.Append(entry, w.Settings.History.MaxEntries);
+            var store = w.Host.History;
+            int max = w.Settings.History.MaxEntries;
+            // Off the UI thread, in one write, and only links not imported before.
+            report.HistoryImported = await Task.Run(() => store.AppendNew(history, max));
             w.Save();
             Log.Info($"Imported BrowserPicker config: {report.BrowsersAdded} added, {report.BrowsersMatched} matched, {report.RulesImported} rules, {report.HistoryImported} history");
 
-            w.Host.ApplyLanguage();
-            w.ApplyAppearance();
-            w.Rebuild();
+            w.Host.ApplyWholeSettings();
             string summary = T(
                 $"Imported {report.BrowsersAdded + report.BrowsersMatched} browsers, {report.RulesImported} rules, {report.RewriteRulesImported + report.FileRulesImported} link rules and {report.HistoryImported} history entries.",
                 $"تم استيراد {report.BrowsersAdded + report.BrowsersMatched} متصفح و{report.RulesImported} قاعدة و{report.RewriteRulesImported + report.FileRulesImported} قاعدة روابط و{report.HistoryImported} عنصر من السجل.");
             if (report.Skipped.Count > 0)
-                summary += " " + T("Skipped: ", "تم تخطي: ") + string.Join("; ", report.Skipped);
+                summary += " " + T("Not imported: ", "لم يُستورد: ") + string.Join(T("; ", "؛ "), report.Skipped.Select(SkippedText));
             w.Notify(summary);
         }
-        catch (Exception ex) when (ex is IOException or UnauthorizedAccessException or System.Text.Json.JsonException)
+        catch (Exception ex) when (ex is IOException or UnauthorizedAccessException or System.Text.Json.JsonException or InvalidOperationException)
         {
             Log.Error("BrowserPicker import failed", ex);
-            w.Notify(ex.Message, InfoBarSeverity.Error);
+            w.Notify(Reason(ex), InfoBarSeverity.Error);
         }
     }
 }

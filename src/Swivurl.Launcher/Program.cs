@@ -31,7 +31,7 @@ internal static partial class Program
         catch (Exception ex)
         {
             Log.Error("Launcher crashed", ex);
-            ShowError($"Swivurl could not open this link.\n\n{ex.Message}");
+            ShowError(NativeDialog.T("Swivurl could not open this link.", "تعذّر على Swivurl فتح هذا الرابط.") + Details(ex.Message));
             return 1;
         }
     }
@@ -60,6 +60,7 @@ internal static partial class Program
         string? source = url is null ? null : SourceAppDetector.Detect();
 
         var settings = SettingsStore.Default.Load();
+        NativeDialog.Language = settings.Appearance.Language;
         string? original = url;
         if (settings.General.ExpandShortLinks && ShortLinkExpander.IsShortLink(url))
         {
@@ -153,6 +154,11 @@ internal static partial class Program
             psi.ArgumentList.Add("--open");
             psi.ArgumentList.Add(request.Url);
         }
+        if (request.OriginalUrl is not null && request.OriginalUrl != request.Url)
+        {
+            psi.ArgumentList.Add("--original");
+            psi.ArgumentList.Add(request.OriginalUrl);
+        }
         if (request.SourceApp is not null)
         {
             psi.ArgumentList.Add("--source");
@@ -168,8 +174,8 @@ internal static partial class Program
 
         try
         {
-            using var _ = Process.Start(psi);
-            return true;
+            using var app = Process.Start(psi);
+            return app is not null && AppTookOver(app);
         }
         catch (Exception ex) when (ex is System.ComponentModel.Win32Exception or InvalidOperationException)
         {
@@ -178,12 +184,44 @@ internal static partial class Program
         }
     }
 
+    /// <summary>
+    /// Started is not the same as working: an app that dies while starting (a missing runtime file) would
+    /// take the link with it. Wait until it is listening, or until it exits: a second copy hands the link to
+    /// the first one and exits with 0, a failure exits otherwise and the link goes to a browser instead.
+    /// </summary>
+    private static bool AppTookOver(Process app)
+    {
+        string pipe = PipeChannel.PipeName;
+        var deadline = Stopwatch.StartNew();
+        while (deadline.Elapsed < TimeSpan.FromSeconds(10))
+        {
+            if (app.WaitForExit(100))
+            {
+                if (app.ExitCode == 0)
+                    return true;
+                Log.Warn($"The Swivurl app exited with code {app.ExitCode} while starting");
+                return false;
+            }
+            if (PipeIsListening(pipe))
+                return true;
+        }
+        Log.Warn("The Swivurl app is slow to start; leaving the link with it");
+        return true;
+    }
+
+    /// <summary>Lists the pipe instead of opening it: opening would use up a connection the app is waiting on.</summary>
+    private static bool PipeIsListening(string name)
+    {
+        try { return Directory.EnumerateFiles(@"\\.\pipe\", name).Any(); }
+        catch (Exception ex) when (ex is IOException or UnauthorizedAccessException or ArgumentException) { return false; }
+    }
+
     /// <summary>The app could not be reached: open the link in a browser rather than lose it.</summary>
     private static bool OpenFallback(RoutePlan plan, Settings settings, RouteExecutor executor, string? source, BrowserEntry? failed)
     {
         if (!plan.IsBrowsable)
         {
-            ShowError("Swivurl is not running and could not be started.");
+            ShowError(NativeDialog.T("Swivurl is not running and could not be started.", "Swivurl لا يعمل وتعذّر تشغيله."));
             return false;
         }
 
@@ -203,7 +241,7 @@ internal static partial class Program
 
         if (candidates.Count == 0)
         {
-            ShowError("Swivurl could not find any browser to open this link.");
+            ShowError(NativeDialog.T("Swivurl could not find any browser to open this link.", "لم يجد Swivurl أي متصفح لفتح هذا الرابط."));
             return false;
         }
 
@@ -222,17 +260,17 @@ internal static partial class Program
                 last = ex;
             }
         }
-        ShowError($"Swivurl could not open this link in any browser.\n\n{last?.Message}");
+        ShowError(NativeDialog.T("Swivurl could not open this link in any browser.", "تعذّر على Swivurl فتح هذا الرابط في أي متصفح.") + Details(last?.Message));
         return false;
     }
 
-    private static void ShowError(string message)
-    {
-        if (Environment.GetEnvironmentVariable("SWIVURL_NO_DIALOGS") == "1")
-            return;
-        MessageBoxW(0, message, "Swivurl", 0x10 /* MB_ICONERROR */);
-    }
+    /// <summary>Right to left in Arabic, like the rest of Swivurl's dialogs.</summary>
+    private static void ShowError(string message) => NativeDialog.Error(message);
 
-    [LibraryImport("user32.dll", StringMarshalling = StringMarshalling.Utf16)]
-    private static partial int MessageBoxW(nint hWnd, string text, string caption, uint type);
+    /// <summary>
+    /// The system's own message comes in Windows' language, so it goes under a label rather than
+    /// inside the sentence, and the log keeps it for a bug report.
+    /// </summary>
+    private static string Details(string? systemMessage) =>
+        string.IsNullOrWhiteSpace(systemMessage) ? "" : "\n\n" + NativeDialog.T("Details: ", "التفاصيل: ") + systemMessage;
 }

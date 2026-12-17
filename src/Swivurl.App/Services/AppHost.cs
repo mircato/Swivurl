@@ -73,7 +73,11 @@ public sealed class AppHost(DispatcherQueue dispatcher)
         switch (request.Command)
         {
             case LaunchRequest.TrayCommand:
-                return; // started with Windows: stay in the tray
+                // Started with Windows: stay in the tray. Without one, staying would only leave an
+                // invisible copy running, so close (an older setting may still have this combination).
+                if (!Settings.General.KeepRunningInTray && _settingsWindow is null && _picker?.CurrentLink is null)
+                    Exit();
+                return;
             case LaunchRequest.SettingsCommand:
                 OpenSettings(request.Page);
                 return;
@@ -219,7 +223,21 @@ public sealed class AppHost(DispatcherQueue dispatcher)
     public void ApplyLanguage()
     {
         Strings.Apply(Settings.Appearance.Language);
+        if (_tray is not null)
+            _tray.UpdateLabel = AvailableUpdate is null ? null : Strings.TrayUpdate(AvailableUpdate.Version);
         _settingsWindow?.Rebuild();
+    }
+
+    /// <summary>
+    /// Settings replaced as a whole (an import, or the file changed by another copy): the tray, the
+    /// startup entry and the language follow them, not only the pages.
+    /// </summary>
+    public void ApplyWholeSettings()
+    {
+        SetTrayEnabled(Settings.General.KeepRunningInTray);
+        SyncStartupEntry(Settings);
+        _settingsWindow?.ApplyAppearance();
+        ApplyLanguage();
     }
 
     public void SetTrayEnabled(bool enabled)
@@ -238,6 +256,11 @@ public sealed class AppHost(DispatcherQueue dispatcher)
     {
         if (!File.Exists(LauncherPath))
             return Strings.LauncherMissing;
+        if (AppPaths.IsRedirected)
+        {
+            Log.Info("Test data folder in use: not registering this copy as a browser");
+            return null;
+        }
         try
         {
             BrowserRegistration.Register(LauncherPath);
@@ -247,7 +270,7 @@ public sealed class AppHost(DispatcherQueue dispatcher)
         catch (Exception ex) when (ex is UnauthorizedAccessException or IOException or System.ComponentModel.Win32Exception)
         {
             Log.Error("Registering as a browser failed", ex);
-            return ex.Message;
+            return Strings.Reason(ex);
         }
     }
 
@@ -318,8 +341,7 @@ public sealed class AppHost(DispatcherQueue dispatcher)
             return; // keep what we have and try again with the next link
         Settings = loaded;
         _settingsStamp = SettingsStamp();
-        Strings.Apply(Settings.Appearance.Language);
-        _settingsWindow?.Rebuild();
+        ApplyWholeSettings();
     }
 
     private static DateTime SettingsStamp() =>
@@ -365,6 +387,12 @@ public sealed class AppHost(DispatcherQueue dispatcher)
         try
         {
             var startup = StartupRegistration.ForCurrentUser();
+            if (settings.General.LaunchAtStartup && startup.IsDisabledByUser())
+            {
+                // Turned off in Task Manager: that is the user's answer, so the setting follows it.
+                settings.General.LaunchAtStartup = false;
+                Log.Info("Start with Windows was turned off in Task Manager");
+            }
             if (startup.IsEnabled(AppPath) != settings.General.LaunchAtStartup)
                 startup.Set(settings.General.LaunchAtStartup, AppPath);
         }
@@ -386,7 +414,7 @@ public sealed class AppHost(DispatcherQueue dispatcher)
         catch (Exception ex) when (ex is UnauthorizedAccessException or IOException or System.Security.SecurityException)
         {
             Log.Error("Could not change the startup entry", ex);
-            return ex.Message;
+            return Strings.Reason(ex);
         }
     }
 
@@ -399,8 +427,13 @@ public sealed class AppHost(DispatcherQueue dispatcher)
             return;
         try
         {
-            await Task.Delay(TimeSpan.FromSeconds(20), _shutdown.Token).ConfigureAwait(false);
-            using var timer = new PeriodicTimer(TimeSpan.FromHours(24));
+            // Once a day, counted across restarts: without the tray Swivurl starts for every link, and
+            // checking each time would also run into GitHub's limit on anonymous requests.
+            var day = TimeSpan.FromHours(24);
+            var sinceLast = LastUpToDateCheck() is { } last ? DateTime.UtcNow - last : day;
+            var wait = sinceLast >= day ? TimeSpan.FromSeconds(20) : day - sinceLast;
+            await Task.Delay(wait, _shutdown.Token).ConfigureAwait(false);
+            using var timer = new PeriodicTimer(day);
             do
             {
                 if (Settings.General.CheckForUpdates)
@@ -425,6 +458,8 @@ public sealed class AppHost(DispatcherQueue dispatcher)
         {
             var found = await checker.CheckAsync(_shutdown.Token).ConfigureAwait(false);
             Log.Info(found is null ? "Update check: up to date" : $"Update check: {found.Version} is available");
+            if (found is null)
+                RecordUpToDateCheck(); // a found update is looked for again next start, so it is offered again
             RunOnUi(() => SetUpdate(found, announce: background, redraw));
             return found;
         }
@@ -432,6 +467,36 @@ public sealed class AppHost(DispatcherQueue dispatcher)
         {
             Log.Warn($"Update check failed: {ex.Message}");
             return null;
+        }
+    }
+
+    private static string LastCheckFile => Path.Combine(AppPaths.LocalDir, "last-update-check");
+
+    /// <summary>When the last check found nothing newer (UTC), from any earlier run.</summary>
+    public static DateTime? LastUpToDateCheck()
+    {
+        try
+        {
+            return File.Exists(LastCheckFile) && DateTime.TryParse(File.ReadAllText(LastCheckFile), System.Globalization.CultureInfo.InvariantCulture,
+                System.Globalization.DateTimeStyles.AdjustToUniversal | System.Globalization.DateTimeStyles.AssumeUniversal, out var at) && at <= DateTime.UtcNow
+                ? at : null;
+        }
+        catch (Exception ex) when (ex is IOException or UnauthorizedAccessException)
+        {
+            return null;
+        }
+    }
+
+    private static void RecordUpToDateCheck()
+    {
+        try
+        {
+            Directory.CreateDirectory(AppPaths.LocalDir);
+            File.WriteAllText(LastCheckFile, DateTime.UtcNow.ToString("O"));
+        }
+        catch (Exception ex) when (ex is IOException or UnauthorizedAccessException)
+        {
+            Log.Warn($"Could not record the update check: {ex.Message}");
         }
     }
 
@@ -452,7 +517,17 @@ public sealed class AppHost(DispatcherQueue dispatcher)
     }
 
     /// <summary>Downloads the setup, starts it in update mode and exits; the setup starts Swivurl again.</summary>
-    public async Task InstallUpdateAsync(UpdateInfo update, IProgress<double>? progress)
+    public Task InstallUpdateAsync(UpdateInfo update, IProgress<double>? progress)
+    {
+        // One download at a time: a second click (or a redrawn About page) joins the one running.
+        if (_installing is { IsCompleted: false } running)
+            return running;
+        return _installing = InstallOnceAsync(update, progress);
+    }
+
+    private Task? _installing;
+
+    private async Task InstallOnceAsync(UpdateInfo update, IProgress<double>? progress)
     {
         using var checker = new UpdateChecker(CurrentVersion);
         string setup = await checker.DownloadAsync(update, progress, _shutdown.Token);

@@ -10,11 +10,11 @@
         <Grid x:Name="DragArea" Height="40" Padding="16,0,4,0"><Grid.ColumnDefinitions><ColumnDefinition Width="*" /><ColumnDefinition Width="Auto" /><ColumnDefinition Width="Auto" /></Grid.ColumnDefinitions>
             <TextBlock Text="Swivurl" VerticalAlignment="Center" FontSize="12"
                        Foreground="{ThemeResource TextFillColorSecondaryBrush}" />
-            <Button x:Name="SettingsButton" Grid.Column="1" Width="40" Height="32" Padding="0" IsTabStop="False"
+            <Button x:Name="SettingsButton" Grid.Column="1" Width="40" Height="32" Padding="0" IsTabStop="True"
                     Background="Transparent" BorderThickness="0" Click="OnSettingsClick">
                 <FontIcon Glyph="&#xE713;" FontSize="13" />
             </Button>
-            <Button x:Name="CloseButton" Grid.Column="2" Width="40" Height="32" Padding="0" IsTabStop="False"
+            <Button x:Name="CloseButton" Grid.Column="2" Width="40" Height="32" Padding="0" IsTabStop="True"
                     Background="Transparent" BorderThickness="0" Click="OnCloseClick">
                 <FontIcon Glyph="&#xE711;" FontSize="12" />
             </Button>

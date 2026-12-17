@@ -77,6 +77,7 @@ internal sealed partial class SetupWindow : Window
         WindowAppearance.Apply(this, _root, settings.Appearance);
         PlaceCentered(620, 520);
         Activated += (_, _) => UpdateTitleBarInsets();
+        AppWindow.Changed += (_, e) => { if (e.DidPositionChange || e.DidSizeChange) UpdateTitleBarInsets(); };
 
         ShowWelcome();
     }
@@ -171,15 +172,19 @@ internal sealed partial class SetupWindow : Window
                 {
                     if (desktopShortcut)
                         _installer.CreateDesktopShortcut();
-                    if (startWithWindows)
+                    // The choice made now wins over one saved by an earlier installation (settings survive
+                    // uninstalling): unticking the box must not leave Swivurl starting with Windows.
+                    var store = SettingsStore.Default;
+                    var settings = store.Load();
+                    if (!store.LastLoadFailed && settings.General.LaunchAtStartup != startWithWindows)
                     {
-                        var store = SettingsStore.Default;
-                        var settings = store.Load();
-                        settings.General.LaunchAtStartup = true;
+                        settings.General.LaunchAtStartup = startWithWindows;
+                        if (startWithWindows)
+                            settings.General.KeepRunningInTray = true; // starting with Windows means staying in the tray
                         store.Save(settings);
-                        if (!AppPaths.IsRedirected)
-                            StartupRegistration.ForCurrentUser().Set(true, _installer.AppPath);
                     }
+                    if (!AppPaths.IsRedirected)
+                        StartupRegistration.ForCurrentUser().Set(startWithWindows, _installer.AppPath);
                 }
                 Step(T("Done", "تم"), 1);
                 Log.Info("Setup finished");
@@ -193,7 +198,7 @@ internal sealed partial class SetupWindow : Window
             Log.Error("Setup failed", ex);
             _busy = false;
             Result = Failed;
-            ShowError(ex.Message);
+            ShowError(Strings.Reason(ex));
         }
     }
 
@@ -226,8 +231,8 @@ internal sealed partial class SetupWindow : Window
         body.Children.Add(Header(T("Swivurl could not be installed", "تعذر تثبيت Swivurl"), message, error: true));
         body.Children.Add(Card(new TextBlock
         {
-            Text = T("Nothing else was changed. Close other copies of Swivurl and run the setup again; the details are in the log.",
-                     "لم يتغير شيء آخر. أغلق أي نسخة أخرى من Swivurl وشغّل الإعداد مرة أخرى؛ التفاصيل موجودة في السجل."),
+            Text = T("Your settings are safe, but Swivurl may be only partly installed. Close other copies of Swivurl and run the setup again: it finishes or repairs the installation. The details are in the log.",
+                     "إعداداتك محفوظة، لكن قد يكون Swivurl مثبتًا جزئيًا. أغلق أي نسخة أخرى من Swivurl وشغّل الإعداد مرة أخرى: سيكمل التثبيت أو يصلحه. التفاصيل موجودة في السجل."),
             TextWrapping = TextWrapping.Wrap,
         }));
         var close = Accent(Strings.Close);
@@ -263,16 +268,14 @@ internal sealed partial class SetupWindow : Window
             art.Children.Add(new Image { Source = new BitmapImage(new Uri(logo)), Width = 88, Height = 88 });
         if (done || error)
         {
-            var badge = new Border
-            {
-                Width = 34, Height = 34, CornerRadius = new CornerRadius(17),
-                HorizontalAlignment = HorizontalAlignment.Right, VerticalAlignment = VerticalAlignment.Bottom,
-                Margin = new Thickness(0, 0, -8, -8),
-                Background = (Brush)Application.Current.Resources[error ? "SystemFillColorCriticalBrush" : "SystemFillColorSuccessBrush"],
-                BorderThickness = new Thickness(3),
-                BorderBrush = (Brush)Application.Current.Resources["SolidBackgroundFillColorBaseBrush"],
-                Child = new FontIcon { Glyph = error ? "" : "", FontSize = 14, Foreground = new SolidColorBrush(Microsoft.UI.Colors.White) },
-            };
+            var badge = Preferences.Ui.Themed<Border>("Border",
+                ("Background", error ? "SystemFillColorCriticalBrush" : "SystemFillColorSuccessBrush"),
+                ("BorderBrush", "SolidBackgroundFillColorBaseBrush"));
+            badge.Width = 34; badge.Height = 34; badge.CornerRadius = new CornerRadius(17);
+            badge.HorizontalAlignment = HorizontalAlignment.Right; badge.VerticalAlignment = VerticalAlignment.Bottom;
+            badge.Margin = new Thickness(0, 0, -8, -8);
+            badge.BorderThickness = new Thickness(3);
+            badge.Child = new FontIcon { Glyph = error ? "" : "", FontSize = 14, Foreground = new SolidColorBrush(Microsoft.UI.Colors.White) };
             art.Children.Add(badge);
         }
         row.Children.Add(art);

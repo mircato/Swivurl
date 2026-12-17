@@ -108,6 +108,8 @@ internal sealed partial class SettingsWindow : Window
         bool capturing = Environment.GetEnvironmentVariable("SWIVURL_CAPTURE_SETTINGS") is { Length: > 0 };
         PlaceCentered(1040, capturing ? 1060 : 740);
         Activated += OnFirstActivated;
+        // The caption buttons' width in pixels changes when the window moves to a screen with other scaling.
+        AppWindow.Changed += (_, e) => { if (e.DidPositionChange || e.DidSizeChange) UpdateTitleBarInsets(); };
         Activated += OnActivated;
     }
 
@@ -176,7 +178,7 @@ internal sealed partial class SettingsWindow : Window
         catch (Exception ex)
         {
             Log.Error($"Settings page '{page.Tag}' failed to build", ex);
-            body.Children.Add(Ui.Text(ex.Message, secondary: true));
+            body.Children.Add(Ui.Text(Strings.T("This page could not be shown. The details are in the log.", "تعذّر عرض هذه الصفحة. التفاصيل موجودة في السجل.") + "\n" + Strings.Reason(ex), secondary: true));
         }
         _scroller.Content = body;
         _scroller.UpdateLayout();
@@ -215,7 +217,33 @@ internal sealed partial class SettingsWindow : Window
     public async Task<bool> ConfirmAsync(string title, string body, string primary)
     {
         var dialog = Dialog(title, Ui.Text(body), primary);
-        return await dialog.ShowAsync() == ContentDialogResult.Primary;
+        return await ShowDialogAsync(dialog) == ContentDialogResult.Primary;
+    }
+
+    private bool _dialogOpen;
+
+    /// <summary>
+    /// Shows a dialog unless one is already open. A window can show only one at a time: a quick double
+    /// click used to start a second one, which throws and closed the app. The extra click now does nothing.
+    /// </summary>
+    public async Task<ContentDialogResult> ShowDialogAsync(ContentDialog dialog)
+    {
+        if (_dialogOpen)
+            return ContentDialogResult.None;
+        _dialogOpen = true;
+        try
+        {
+            return await dialog.ShowAsync();
+        }
+        catch (System.Runtime.InteropServices.COMException ex)
+        {
+            Log.Warn($"A dialog could not be shown: {ex.Message}"); // e.g. one from another part of the app is open
+            return ContentDialogResult.None;
+        }
+        finally
+        {
+            _dialogOpen = false;
+        }
     }
 
     public async Task<string?> PickFileAsync(params string[] extensions)

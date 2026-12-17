@@ -126,4 +126,19 @@ public class RoutePlannerTests
         var s = With(new Rule { Name = "catch-all", TargetBrowserId = "chrome" });
         Assert.Equal(RouteAction.ShowPicker, RoutePlanner.Plan(input, FromSlack, s).Action);
     }
+
+    [Theory]
+    [InlineData("*.pdf", "https://a.com/doc.PDF", true)]
+    [InlineData("pdf", "https://a.com/doc.pdf", true)]
+    [InlineData(".pdf; .docx", "https://a.com/x/report.docx?dl=1", true)]
+    [InlineData("pdf", "https://a.com/doc%2Epdf", true)]
+    [InlineData(".", "https://a.com/odd.", false)]
+    [InlineData("*", "https://a.com/anything", false)]
+    [InlineData("*.*", "https://a.com/anything.txt", false)]
+    [InlineData("pdf", "https://a.com/pdf", false)]
+    public void File_rule_extensions_are_read_the_way_people_write_them(string extensions, string url, bool matches)
+    {
+        var rule = new FileRule { Name = "f", Extensions = extensions, AppPath = @"C:\reader.exe" };
+        Assert.Equal(matches, FileRuleMatcher.Find(url, [rule]) is not null);
+    }
 }
