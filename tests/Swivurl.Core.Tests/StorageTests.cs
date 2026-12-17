@@ -146,6 +146,49 @@ public sealed class StorageTests : IDisposable
     }
 
     [Fact]
+    public void History_reads_newest_first_from_the_end_across_blocks()
+    {
+        var store = new HistoryStore(Path.Combine(_dir, "h.jsonl"));
+        string pad = new('x', 300); // ~300 KB in total, several 64 KB blocks
+        for (int i = 0; i < 1000; i++)
+            store.Append(new HistoryEntry { Url = $"https://e.com/{i}?{pad}", Target = "ä ✓ عربي" }, 0);
+
+        var last3 = store.Read(3);
+        Assert.Equal(["https://e.com/999", "https://e.com/998", "https://e.com/997"], last3.Select(e => e.Url.Split('?')[0]));
+        Assert.All(last3, e => Assert.Equal("ä ✓ عربي", e.Target)); // multi-byte text survives reading backwards
+        var all = store.Read();
+        Assert.Equal(1000, all.Count);
+        Assert.Equal("https://e.com/0", all[^1].Url.Split('?')[0]);
+    }
+
+    [Fact]
+    public async Task Writers_in_parallel_never_lose_the_newest_links_while_compacting()
+    {
+        string path = Path.Combine(_dir, "h.jsonl");
+        // Two stores on one file, like the launcher and the app.
+        var a = new HistoryStore(path);
+        var b = new HistoryStore(path);
+        await Task.WhenAll(
+            Task.Run(() => { for (int i = 0; i < 400; i++) a.Append(new HistoryEntry { Url = $"https://a.com/{i}" }, 20); }, TestContext.Current.CancellationToken),
+            Task.Run(() => { for (int i = 0; i < 400; i++) b.Append(new HistoryEntry { Url = $"https://b.com/{i}" }, 20); }, TestContext.Current.CancellationToken));
+
+        var urls = a.Read().Select(e => e.Url).ToList();
+        Assert.Contains("https://a.com/399", urls);
+        Assert.Contains("https://b.com/399", urls);
+        Assert.InRange(urls.Count, 20, 40);
+        Assert.Equal(urls.Count, File.ReadAllLines(path).Count(l => l.Length > 0)); // no torn lines
+    }
+
+    [Fact]
+    public void Clearing_history_reports_success()
+    {
+        var store = new HistoryStore(Path.Combine(_dir, "h.jsonl"));
+        store.Append(new HistoryEntry { Url = "https://a.com" }, 10);
+        Assert.True(store.Clear());
+        Assert.Empty(store.Read());
+    }
+
+    [Fact]
     public void History_survives_a_torn_last_line()
     {
         var h = new HistoryStore(Path.Combine(_dir, "h.jsonl"));

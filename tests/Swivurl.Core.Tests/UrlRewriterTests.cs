@@ -27,6 +27,15 @@ public class UrlRewriterTests
     }
 
     [Fact]
+    public void Only_the_first_match_is_replaced_and_the_text_around_it_kept()
+    {
+        var rules = new List<RewriteRule> { new() { Name = "r", Pattern = "^https://old\\.com/(\\w+)", Replacement = "https://new.com/$1" } };
+        Assert.Equal("https://new.com/p?q=old.com/z", UrlRewriter.Rewrite("https://old.com/p?q=old.com/z", rules).Url);
+        var unanchored = new List<RewriteRule> { new() { Name = "r", Pattern = "http://", Replacement = "https://" } };
+        Assert.Equal("https://a.com/?next=http://b.com", UrlRewriter.Rewrite("http://a.com/?next=http://b.com", unanchored).Url);
+    }
+
+    [Fact]
     public void First_enabled_match_wins_and_disabled_rules_are_skipped()
     {
         var rules = new List<RewriteRule>

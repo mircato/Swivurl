@@ -7,7 +7,14 @@
     <AllowUnsafeBlocks>true</AllowUnsafeBlocks>
     <InvariantGlobalization>true</InvariantGlobalization>
     <UseSystemResourceKeys>true</UseSystemResourceKeys>
-    <OptimizationPreference>Speed</OptimizationPreference>
+    <!-- Size, not Speed: measured the same link-to-browser time (about 45 ms) and 1.6 MB smaller. A smaller exe
+         is also scanned faster by antivirus on a cold start. Stack traces stay: they make crash logs useful. -->
+    <OptimizationPreference>Size</OptimizationPreference>
+    <EventSourceSupport>false</EventSourceSupport>
+    <HttpActivityPropagationSupport>false</HttpActivityPropagationSupport>
+    <MetricsSupport>false</MetricsSupport>
+    <DebuggerSupport>false</DebuggerSupport>
+    <MetadataUpdaterSupport>false</MetadataUpdaterSupport>
     <ApplicationIcon>Swivurl.ico</ApplicationIcon>
   </PropertyGroup>
   <ItemGroup>

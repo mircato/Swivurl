@@ -162,19 +162,30 @@ internal static class AppPicker
         public List<SourceAppInfo> Apps { get; private set; } = [];
         public event Action? Loaded;
 
+        // The rules page rebuilds on every edit and move; one look at the history and the open windows
+        // serves all pickers built within a few seconds.
+        private static Task<List<SourceAppInfo>>? s_shared;
+        private static DateTime s_sharedAt;
+
         public Suggestions(SettingsWindow w)
         {
             var queue = w.DispatcherQueue;
             var history = w.Host.History;
-            _ = Task.Run(() =>
+            if (s_shared is null || DateTime.UtcNow - s_sharedAt > TimeSpan.FromSeconds(10))
             {
-                var apps = SourceAppCatalog.Suggest(history.Read(1000), SourceAppCatalog.RunningWindowApps());
-                queue.TryEnqueue(() =>
-                {
-                    Apps = apps;
-                    Loaded?.Invoke();
-                });
-            });
+                s_shared = Task.Run(() => SourceAppCatalog.Suggest(history.Read(1000), SourceAppCatalog.RunningWindowApps()));
+                s_sharedAt = DateTime.UtcNow;
+            }
+            var load = s_shared;
+            _ = load.ContinueWith(t =>
+            {
+                if (t.IsCompletedSuccessfully)
+                    queue.TryEnqueue(() =>
+                    {
+                        Apps = t.Result;
+                        Loaded?.Invoke();
+                    });
+            }, TaskScheduler.Default);
         }
     }
 }

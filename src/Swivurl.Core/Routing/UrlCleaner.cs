@@ -30,6 +30,20 @@ public static class UrlCleaner
     /// <summary>Any utm_* parameter is tracking, not only the listed ones (utm_reader, utm_name, ...).</summary>
     private const string UtmPrefix = "utm_";
 
+    private static (string Key, HashSet<string> Set)? s_active;
+
+    /// <summary>Built once per combination of the user's additions and removals, not for every link.</summary>
+    private static HashSet<string> CachedActive(CleanerSettings settings)
+    {
+        string key = string.Join('\u0001', settings.ExtraParameters) + '\u0002' + string.Join('\u0001', settings.DisabledParameters);
+        var cached = s_active;
+        if (cached is { } c && c.Key == key)
+            return c.Set;
+        var set = ActiveParameters(settings);
+        s_active = (key, set);
+        return set;
+    }
+
     public static HashSet<string> ActiveParameters(CleanerSettings settings)
     {
         var set = new HashSet<string>(DefaultParameters, StringComparer.OrdinalIgnoreCase);
@@ -79,7 +93,7 @@ public static class UrlCleaner
         string query = hash < 0 ? url[(q + 1)..] : url[(q + 1)..hash];
         string fragment = hash < 0 ? "" : url[hash..];
 
-        var active = ActiveParameters(settings);
+        var active = CachedActive(settings);
         var kept = new StringBuilder();
         bool removed = false;
 

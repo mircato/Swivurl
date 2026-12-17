@@ -17,20 +17,20 @@ public sealed class HistoryStore(string path)
 
     public void Append(HistoryEntry entry, int maxEntries)
     {
-        string line = JsonSerializer.Serialize(entry, SwivurlCompactJsonContext.Default.HistoryEntry) + "\n";
+        byte[] line = Encoding.UTF8.GetBytes(JsonSerializer.Serialize(entry, SwivurlCompactJsonContext.Default.HistoryEntry) + "\n");
         try
         {
-            Directory.CreateDirectory(Path.GetDirectoryName(FilePath)!);
-            AtomicFile.RetryOnSharingViolation(() =>
+            using var _ = Lock();
+            long length = AtomicFile.RetryOnSharingViolation(() =>
             {
-                using var fs = new FileStream(FilePath, FileMode.Append, FileAccess.Write, FileShare.Read);
-                fs.Write(Encoding.UTF8.GetBytes(line));
+                using var fs = OpenForAppend();
+                fs.Write(line);
+                return fs.Length;
             });
 
-            // Compact rarely: only once the file holds twice the allowed entries. The size check
-            // (no line is shorter than MinLineBytes) avoids counting lines on every click.
-            if (maxEntries > 0 && new FileInfo(FilePath).Length > (long)maxEntries * 2 * MinLineBytes &&
-                CountLines() > maxEntries * 2)
+            // Compact rarely: once the file holds about twice the allowed entries. Lines are counted only
+            // when the size suggests it, judged by this line's length, so most clicks never read the file.
+            if (maxEntries > 0 && length > (long)maxEntries * 3 / 2 * line.Length && CountLines() > maxEntries * 2)
                 Trim(maxEntries);
         }
         catch (Exception ex) when (ex is IOException or UnauthorizedAccessException)
@@ -39,17 +39,61 @@ public sealed class HistoryStore(string path)
         }
     }
 
-    /// <summary>Newest first.</summary>
+    private FileStream OpenForAppend()
+    {
+        try
+        {
+            return new FileStream(FilePath, FileMode.Append, FileAccess.Write, FileShare.Read | FileShare.Delete);
+        }
+        catch (DirectoryNotFoundException)
+        {
+            Directory.CreateDirectory(Path.GetDirectoryName(FilePath)!);
+            return new FileStream(FilePath, FileMode.Append, FileAccess.Write, FileShare.Read | FileShare.Delete);
+        }
+    }
+
+    /// <summary>
+    /// The launcher and the app both write. Compacting rewrites the file, so without this a link recorded
+    /// between reading and replacing it would be lost.
+    /// </summary>
+    private IDisposable Lock()
+    {
+        string name = @"Local\Swivurl.History." + Convert.ToHexStringLower(System.Security.Cryptography.SHA256.HashData(Encoding.UTF8.GetBytes(FilePath.ToLowerInvariant())), 0, 8);
+        var mutex = new Mutex(false, name);
+        try
+        {
+            if (!mutex.WaitOne(TimeSpan.FromSeconds(2)))
+                throw new IOException("history is busy");
+        }
+        catch (AbandonedMutexException) { } // the other writer crashed while holding it: we own it now
+        catch
+        {
+            mutex.Dispose();
+            throw;
+        }
+        return new Releaser(mutex);
+    }
+
+    private sealed class Releaser(Mutex mutex) : IDisposable
+    {
+        public void Dispose()
+        {
+            mutex.ReleaseMutex();
+            mutex.Dispose();
+        }
+    }
+
+    /// <summary>Newest first. Reads from the end of the file, so asking for a few entries stays fast.</summary>
     public List<HistoryEntry> Read(int max = int.MaxValue)
     {
         var result = new List<HistoryEntry>();
-        if (!File.Exists(FilePath))
+        if (max <= 0 || !File.Exists(FilePath))
             return result;
 
-        string[] lines;
+        List<string> lines;
         try
         {
-            lines = AtomicFile.RetryOnSharingViolation(() => ReadLinesShared(FilePath));
+            lines = AtomicFile.RetryOnSharingViolation(() => ReadLastLines(FilePath, max));
         }
         catch (Exception ex) when (ex is IOException or UnauthorizedAccessException)
         {
@@ -57,13 +101,11 @@ public sealed class HistoryStore(string path)
             return result;
         }
 
-        for (int i = lines.Length - 1; i >= 0 && result.Count < max; i--)
+        foreach (var line in lines)
         {
-            if (string.IsNullOrWhiteSpace(lines[i]))
-                continue;
             try
             {
-                if (JsonSerializer.Deserialize(lines[i], SwivurlCompactJsonContext.Default.HistoryEntry) is { } entry)
+                if (JsonSerializer.Deserialize(line, SwivurlCompactJsonContext.Default.HistoryEntry) is { } entry)
                     result.Add(entry);
             }
             catch (JsonException)
@@ -74,12 +116,23 @@ public sealed class HistoryStore(string path)
         return result;
     }
 
-    public void Clear()
+    /// <summary>False when the file could not be deleted (the caller tells the user).</summary>
+    public bool Clear()
     {
-        try { AtomicFile.RetryOnSharingViolation(() => File.Delete(FilePath)); }
-        catch (Exception ex) when (ex is IOException or UnauthorizedAccessException) { Log.Warn($"Could not clear history: {ex.Message}"); }
+        try
+        {
+            using var _ = Lock();
+            AtomicFile.RetryOnSharingViolation(() => File.Delete(FilePath));
+            return true;
+        }
+        catch (Exception ex) when (ex is IOException or UnauthorizedAccessException)
+        {
+            Log.Warn($"Could not clear history: {ex.Message}");
+            return false;
+        }
     }
 
+    /// <summary>Called with the lock held.</summary>
     private void Trim(int maxEntries)
     {
         var keep = Read(maxEntries);
@@ -89,8 +142,6 @@ public sealed class HistoryStore(string path)
             sb.Append(JsonSerializer.Serialize(e, SwivurlCompactJsonContext.Default.HistoryEntry)).Append('\n');
         AtomicFile.WriteAllText(FilePath, sb.ToString());
     }
-
-    private const int MinLineBytes = 40;
 
     private int CountLines()
     {
@@ -103,10 +154,42 @@ public sealed class HistoryStore(string path)
         return count;
     }
 
-    private static string[] ReadLinesShared(string path)
+    /// <summary>Up to <paramref name="max"/> non-empty lines, newest (last) first, read backwards in blocks.</summary>
+    private static List<string> ReadLastLines(string path, int max)
     {
         using var fs = new FileStream(path, FileMode.Open, FileAccess.Read, FileShare.ReadWrite | FileShare.Delete);
-        using var reader = new StreamReader(fs, Encoding.UTF8);
-        return reader.ReadToEnd().Split('\n');
+        var lines = new List<string>();
+        var pending = new List<byte>(); // bytes of the line being assembled, in reverse order
+        var block = new byte[64 * 1024];
+        long position = fs.Length;
+
+        void Flush()
+        {
+            if (pending.Count == 0)
+                return;
+            pending.Reverse();
+            string line = Encoding.UTF8.GetString(pending.ToArray()).Trim();
+            pending.Clear();
+            if (line.Length > 0)
+                lines.Add(line);
+        }
+
+        while (position > 0 && lines.Count < max)
+        {
+            int size = (int)Math.Min(block.Length, position);
+            position -= size;
+            fs.Position = position;
+            fs.ReadExactly(block, 0, size);
+            for (int i = size - 1; i >= 0 && lines.Count < max; i--)
+            {
+                if (block[i] == (byte)'\n')
+                    Flush();
+                else
+                    pending.Add(block[i]);
+            }
+        }
+        if (lines.Count < max)
+            Flush();
+        return lines;
     }
 }

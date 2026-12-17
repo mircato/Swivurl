@@ -86,7 +86,11 @@ public static partial class SourceAppDetector
     }
 
     /// <summary>Lower-case file name without ".exe", like Process.ProcessName.</summary>
-    internal static string? NameOf(int pid)
+    internal static string? NameOf(int pid) =>
+        ImagePathOf(pid) is { } path ? Path.GetFileNameWithoutExtension(path).ToLowerInvariant() : null;
+
+    /// <summary>The full path of a process's executable, or null when Windows will not say.</summary>
+    internal static string? ImagePathOf(int pid)
     {
         nint handle = OpenProcess(ProcessQueryLimitedInformation, false, (uint)pid);
         if (handle == 0)
@@ -101,7 +105,7 @@ public static partial class SourceAppDetector
                     if (!QueryFullProcessImageNameW(handle, 0, p, ref size))
                         return null;
             }
-            return Path.GetFileNameWithoutExtension(new string(buffer[..size])).ToLowerInvariant();
+            return new string(buffer[..size]);
         }
         finally { CloseHandle(handle); }
     }

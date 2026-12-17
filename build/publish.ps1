@@ -18,7 +18,15 @@ if ($running) {
     throw "Swivurl.App is running from $Output and locks its files. Exit it from the tray icon first, or pass -Output elsewhere."
 }
 
-if (Test-Path $Output) { Remove-Item $Output -Recurse -Force }   # no leftovers from older builds
+# No leftovers from older builds, but only ever delete a folder that is empty or holds a previous build:
+# a mistyped -Output must not wipe something else.
+if (Test-Path $Output) {
+    $items = @(Get-ChildItem $Output -Force)
+    if ($items.Count -gt 0 -and -not (Test-Path (Join-Path $Output "Swivurl.App.exe"))) {
+        throw "$Output is not empty and is not a Swivurl build. Choose an empty folder with -Output."
+    }
+    Remove-Item $Output -Recurse -Force
+}
 $versionArgs = @()   # an if-expression would unroll a one-item array into a string
 if ($Version) { $versionArgs += "-p:Version=$Version" }
 dotnet publish "$root\src\Swivurl.App" -c Release -r $Runtime -o $Output @versionArgs
@@ -26,6 +34,14 @@ if ($LASTEXITCODE -ne 0) { throw "App publish failed" }
 dotnet publish "$root\src\Swivurl.Launcher" -c Release -r $Runtime -o $Output @versionArgs
 if ($LASTEXITCODE -ne 0) { throw "Launcher publish failed" }
 Get-ChildItem $Output -Filter *.pdb | Remove-Item
+
+# Windows App SDK ships its own strings in ~90 languages (one folder each). Swivurl speaks English and Arabic,
+# so the rest only cost files to install and scan. WinUI falls back to en-us for any other Windows language.
+$keepLanguages = @("en-us", "ar-SA")
+Get-ChildItem $Output -Directory | Where-Object {
+    $_.Name -match '^[a-z]{2,3}(-[A-Za-z]{2,8})+$' -and $keepLanguages -notcontains $_.Name -and
+    @(Get-ChildItem $_.FullName -File | Where-Object Extension -ne ".mui").Count -eq 0
+} | Remove-Item -Recurse -Force
 $size = (Get-ChildItem $Output -Recurse | Measure-Object Length -Sum).Sum / 1MB
 Write-Host ("Published to {0} ({1:N0} MB)" -f $Output, $size)
 if ($NoSetup) { return }

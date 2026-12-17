@@ -113,8 +113,66 @@ public sealed class AppHost(DispatcherQueue dispatcher)
             Log.Warn("Settings not saved: the existing file could not be read or backed up");
             return;
         }
-        _store.Save(Settings);
-        _settingsStamp = SettingsStamp();
+        // Serialize here (the settings belong to this thread), write in the background: toggles and text
+        // boxes save on every change, and a write-through disk write must not stall the window. Changes
+        // made in quick succession are written once, with the latest state.
+        string json = SettingsStore.Snapshot(Settings);
+        lock (_saveLock)
+        {
+            _pendingSave = json;
+            if (_saver is { IsCompleted: false })
+                return;
+            _saver = Task.Run(WritePendingAsync);
+        }
+    }
+
+    private readonly object _saveLock = new();
+    private string? _pendingSave;
+    private Task? _saver;
+
+    private async Task WritePendingAsync()
+    {
+        await Task.Delay(150).ConfigureAwait(false);
+        while (true)
+        {
+            string? json;
+            lock (_saveLock)
+            {
+                json = _pendingSave;
+                _pendingSave = null;
+                if (json is null)
+                {
+                    _saver = null;
+                    return;
+                }
+            }
+            try
+            {
+                _store.SaveSerialized(json);
+                lock (_saveLock)
+                    _settingsStamp = SettingsStamp();
+            }
+            catch (Exception ex) when (ex is IOException or UnauthorizedAccessException)
+            {
+                Log.Error("Could not save settings", ex);
+                dispatcher.TryEnqueue(() => _settingsWindow?.Notify(Strings.SaveFailed, Microsoft.UI.Xaml.Controls.InfoBarSeverity.Error));
+            }
+        }
+    }
+
+    /// <summary>Waits for a pending save, so nothing is lost when the app exits right after a change.</summary>
+    private void FlushSaves()
+    {
+        Task? saver;
+        lock (_saveLock)
+            saver = _saver;
+        try { saver?.Wait(TimeSpan.FromSeconds(3)); }
+        catch (AggregateException ex) { Log.Error("Saving settings on exit failed", ex); }
+    }
+
+    private bool SavePending
+    {
+        get { lock (_saveLock) return _pendingSave is not null || _saver is { IsCompleted: false }; }
     }
 
     public void OpenSettings(string? page = null)
@@ -212,6 +270,7 @@ public sealed class AppHost(DispatcherQueue dispatcher)
     public void Exit()
     {
         _shutdown.Cancel();
+        FlushSaves();
         _tray?.Dispose();
         _tray = null;
         _settingsWindow?.Close();
@@ -232,8 +291,9 @@ public sealed class AppHost(DispatcherQueue dispatcher)
 
     private void ReloadIfChangedOnDisk()
     {
-        if (SettingsStamp() == _settingsStamp)
-            return;
+        lock (_saveLock)
+            if (SavePending || SettingsStamp() == _settingsStamp)
+                return; // our own write in flight is not someone else's change
         Log.Info("Settings changed on disk; reloading");
         var loaded = _store.Load();
         if (_store.LastLoadFailed)

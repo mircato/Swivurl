@@ -149,6 +149,7 @@ internal sealed partial class SettingsWindow : Window
     public void ShowPage(string tag)
     {
         var page = Pages.FirstOrDefault(p => p.Tag == tag) ?? Pages[0];
+        bool samePage = page.Tag == _current;
         _current = page.Tag;
 
         var item = _nav.MenuItems.Concat(_nav.FooterMenuItems).OfType<NavigationViewItem>().FirstOrDefault(i => (string)i.Tag == page.Tag);
@@ -160,7 +161,7 @@ internal sealed partial class SettingsWindow : Window
         }
 
         _status.IsOpen = false;
-        double offset = _scroller.VerticalOffset;
+        double offset = samePage ? _scroller.VerticalOffset : 0; // a redraw keeps its place, another page starts at the top
         var body = Ui.Page();
         body.Children.Add(new TextBlock
         {

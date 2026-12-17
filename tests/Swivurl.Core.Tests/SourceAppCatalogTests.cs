@@ -54,4 +54,16 @@ public class SourceAppCatalogTests
         Assert.DoesNotContain(apps, a => a.Name.Equals(System.Diagnostics.Process.GetCurrentProcess().ProcessName, StringComparison.OrdinalIgnoreCase)
             && a.ExePath == Environment.ProcessPath);
     }
+
+    [Fact]
+    public void Open_window_apps_have_names_and_paths_and_never_include_this_process()
+    {
+        var apps = SourceAppCatalog.RunningWindowApps();
+        Assert.All(apps, a =>
+        {
+            Assert.False(string.IsNullOrEmpty(a.Name));
+            Assert.True(a.ExePath is null || Path.IsPathRooted(a.ExePath));
+        });
+        Assert.DoesNotContain(apps, a => a.ExePath == Environment.ProcessPath);
+    }
 }

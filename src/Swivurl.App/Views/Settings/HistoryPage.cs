@@ -11,7 +11,9 @@ namespace Swivurl.App.Preferences;
 
 internal static class HistoryPage
 {
-    private const int Shown = 200;
+    /// <summary>Rows built at a time. The page scrolls inside the settings window, where a list cannot
+    /// virtualize, so a long history is shown in pages instead of thousands of rows at once.</summary>
+    private const int PageSize = 100;
 
     public static UIElement Build(SettingsWindow w)
     {
@@ -43,7 +45,8 @@ internal static class HistoryPage
             Ui.Toggle(s.History.Enabled, on => { s.History.Enabled = on; w.Save(); })));
         page.Children.Add(Ui.Card(T("Links to keep", "عدد الروابط المحفوظة"), null, "", max));
 
-        var entries = w.Host.History.Read(Shown);
+        // All of the kept history, so search finds old links too; reading it is fast, building rows is not.
+        var entries = w.Host.History.Read(Math.Max(s.History.MaxEntries, 1));
         var list = Ui.Column(0);
         var search = new AutoSuggestBox
         {
@@ -51,13 +54,23 @@ internal static class HistoryPage
             QueryIcon = new SymbolIcon(Symbol.Find),
             MinWidth = 300,
         };
-        search.TextChanged += (_, _) => Fill(w, list, entries, search.Text);
+        // Wait for a pause in typing instead of rebuilding the list on every key.
+        var debounce = w.DispatcherQueue.CreateTimer();
+        debounce.Interval = TimeSpan.FromMilliseconds(200);
+        debounce.IsRepeating = false;
+        debounce.Tick += (_, _) => Fill(w, list, entries, search.Text.Trim());
+        search.TextChanged += (_, _) => { debounce.Stop(); debounce.Start(); };
 
         var clear = Ui.Button(T("Clear history", "مسح السجل"), async () =>
         {
             if (!await w.ConfirmAsync(T("Clear history?", "مسح السجل؟"), T("This can't be undone.", "لا يمكن التراجع عن ذلك."), T("Clear", "مسح")))
                 return;
-            w.Host.History.Clear();
+            if (!w.Host.History.Clear())
+            {
+                await w.ConfirmAsync(T("History not cleared", "لم يُمسح السجل"),
+                    T("The history file is in use. Try again in a moment.", "ملف السجل قيد الاستخدام. حاول مرة أخرى بعد قليل."), T("OK", "حسنًا"));
+                return;
+            }
             w.Refresh();
         }, "");
         clear.IsEnabled = entries.Count > 0;
@@ -83,10 +96,7 @@ internal static class HistoryPage
     private static void Fill(SettingsWindow w, StackPanel list, List<HistoryEntry> entries, string filter)
     {
         list.Children.Clear();
-        var shown = entries.Where(e => filter.Length == 0
-            || e.Url.Contains(filter, StringComparison.OrdinalIgnoreCase)
-            || e.Target?.Contains(filter, StringComparison.OrdinalIgnoreCase) == true
-            || e.SourceApp?.Contains(filter, StringComparison.OrdinalIgnoreCase) == true).ToList();
+        var shown = filter.Length == 0 ? entries : entries.Where(e => Matches(e, filter)).ToList();
 
         if (shown.Count == 0)
         {
@@ -99,13 +109,36 @@ internal static class HistoryPage
             });
             return;
         }
-
-        for (int i = 0; i < shown.Count; i++)
-        {
-            var entry = shown[i];
-            list.Children.Add(Row(w, entry, divider: i > 0));
-        }
+        AddPage(w, list, shown, 0);
     }
+
+    private static void AddPage(SettingsWindow w, StackPanel list, List<HistoryEntry> shown, int from)
+    {
+        int to = Math.Min(shown.Count, from + PageSize);
+        for (int i = from; i < to; i++)
+            list.Children.Add(Row(w, shown[i], divider: i > 0));
+        if (to >= shown.Count)
+            return;
+
+        int left = shown.Count - to;
+        Button? more = null;
+        more = Ui.Button(T($"Show more ({left:N0} left)", $"عرض المزيد (متبقٍ {left:N0})"), () =>
+        {
+            list.Children.Remove(more);
+            AddPage(w, list, shown, to);
+        });
+        more.HorizontalAlignment = HorizontalAlignment.Center;
+        more.Margin = new Thickness(0, 8, 0, 12);
+        list.Children.Add(more);
+    }
+
+    /// <summary>The link, where it opened, the app (by process or friendly name) and the rule.</summary>
+    private static bool Matches(HistoryEntry e, string filter) =>
+        e.Url.Contains(filter, StringComparison.OrdinalIgnoreCase)
+        || e.Target?.Contains(filter, StringComparison.OrdinalIgnoreCase) == true
+        || e.RuleName?.Contains(filter, StringComparison.OrdinalIgnoreCase) == true
+        || (e.SourceApp is { } app && (app.Contains(filter, StringComparison.OrdinalIgnoreCase)
+            || SourceAppDetector.FriendlyName(app).Contains(filter, StringComparison.OrdinalIgnoreCase)));
 
     private static UIElement Row(SettingsWindow w, HistoryEntry entry, bool divider)
     {
@@ -142,7 +175,8 @@ internal static class HistoryPage
             {
                 var package = new DataPackage();
                 package.SetText(entry.Url);
-                Clipboard.SetContent(package);
+                try { Clipboard.SetContent(package); }
+                catch (System.Runtime.InteropServices.COMException) { } // another app holds the clipboard
             }),
             Ui.IconButton("", T("Open again", "فتح مرة أخرى"), () => w.Host.Handle(new LaunchRequest { Url = entry.Url, OriginalUrl = entry.Url })));
         actions.Spacing = 0;

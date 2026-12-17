@@ -24,6 +24,7 @@ public static partial class Strings
     internal static string T(string en, string ar) => _arabic ? ar : en;
 
     public static string FromApp(string app) => T($"from {app}", $"من {app}");
+    public static string SaveFailed => T("Your changes could not be saved. Is the settings file open in another program?", "تعذّر حفظ التغييرات. هل ملف الإعدادات مفتوح في برنامج آخر؟");
     public static string LinksWaiting(int n) => n == 1 ? T("1 more link waiting", "رابط آخر في الانتظار") : T($"{n} more links waiting", $"{n} روابط أخرى في الانتظار");
     public static string PrivateWindow => T("Private window", "نافذة خاصة");
     public static string OpenPrivateTooltip => T("Open in a private window (Shift)", "فتح في نافذة خاصة (Shift)");

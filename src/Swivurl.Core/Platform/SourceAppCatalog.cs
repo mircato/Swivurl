@@ -1,4 +1,3 @@
-using System.Diagnostics;
 using Swivurl.Core.Models;
 
 namespace Swivurl.Core.Platform;
@@ -10,7 +9,7 @@ namespace Swivurl.Core.Platform;
 public sealed record SourceAppInfo(string Name, string DisplayName, string? ExePath, bool Running, int Links);
 
 /// <summary>Suggestions for the "from apps" field: apps that sent links before, and apps open now.</summary>
-public static class SourceAppCatalog
+public static partial class SourceAppCatalog
 {
     /// <summary>
     /// Apps links came from come first, most links first; then apps that are open, by name.
@@ -49,28 +48,61 @@ public static class SourceAppCatalog
             .ToList();
     }
 
-    /// <summary>Processes with a visible main window, with their executable path where Windows gives it.</summary>
-    public static List<(string Name, string? ExePath)> RunningWindowApps()
+    /// <summary>
+    /// Apps with a visible, titled top-level window, with their executable path. One pass over the windows
+    /// instead of asking every process for its main window, which enumerated all windows once per process.
+    /// </summary>
+    public static unsafe List<(string Name, string? ExePath)> RunningWindowApps()
     {
-        var result = new List<(string, string?)>();
-        foreach (var p in Process.GetProcesses())
+        var pids = new HashSet<uint>();
+        var handle = System.Runtime.InteropServices.GCHandle.Alloc(pids);
+        try
         {
-            using (p)
-            {
-                try
-                {
-                    if (p.Id == Environment.ProcessId || p.MainWindowHandle == 0 || string.IsNullOrEmpty(p.MainWindowTitle))
-                        continue;
-                    string? path = null;
-                    try { path = p.MainModule?.FileName; }
-                    catch (Exception ex) when (ex is System.ComponentModel.Win32Exception or InvalidOperationException) { }
-                    result.Add((p.ProcessName, path));
-                }
-                catch (InvalidOperationException) { } // exited while we looked
-            }
+            EnumWindows(&CollectWindow, System.Runtime.InteropServices.GCHandle.ToIntPtr(handle));
+        }
+        finally
+        {
+            handle.Free();
+        }
+
+        var result = new List<(string, string?)>();
+        foreach (uint pid in pids)
+        {
+            if (pid == Environment.ProcessId || SourceAppDetector.ImagePathOf((int)pid) is not { } path)
+                continue;
+            result.Add((Path.GetFileNameWithoutExtension(path), path));
         }
         return result;
     }
+
+    [System.Runtime.InteropServices.UnmanagedCallersOnly(CallConvs = [typeof(System.Runtime.CompilerServices.CallConvStdcall)])]
+    private static int CollectWindow(nint hwnd, nint state)
+    {
+        if (IsWindowVisible(hwnd) != 0 && GetWindow(hwnd, GwOwner) == 0 && GetWindowTextLengthW(hwnd) > 0)
+        {
+            GetWindowThreadProcessId(hwnd, out uint pid);
+            if (pid != 0 && System.Runtime.InteropServices.GCHandle.FromIntPtr(state).Target is HashSet<uint> pids)
+                pids.Add(pid);
+        }
+        return 1; // keep going
+    }
+
+    private const uint GwOwner = 4;
+
+    [System.Runtime.InteropServices.LibraryImport("user32.dll")]
+    private static unsafe partial int EnumWindows(delegate* unmanaged[Stdcall]<nint, nint, int> callback, nint state);
+
+    [System.Runtime.InteropServices.LibraryImport("user32.dll")]
+    private static partial int IsWindowVisible(nint hwnd);
+
+    [System.Runtime.InteropServices.LibraryImport("user32.dll")]
+    private static partial nint GetWindow(nint hwnd, uint cmd);
+
+    [System.Runtime.InteropServices.LibraryImport("user32.dll", EntryPoint = "GetWindowTextLengthW")]
+    private static partial int GetWindowTextLengthW(nint hwnd);
+
+    [System.Runtime.InteropServices.LibraryImport("user32.dll")]
+    private static partial uint GetWindowThreadProcessId(nint hwnd, out uint pid);
 
     /// <summary>"Slack.exe", " slack " → "slack".</summary>
     public static string Normalize(string name)

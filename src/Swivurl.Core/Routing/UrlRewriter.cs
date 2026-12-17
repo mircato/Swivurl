@@ -11,6 +11,19 @@ public sealed record RewriteResult(string Url, RewriteRule? Rule)
 public static class UrlRewriter
 {
     private static readonly TimeSpan Timeout = TimeSpan.FromMilliseconds(200);
+    private static readonly System.Collections.Concurrent.ConcurrentDictionary<string, Regex?> Cache = new();
+
+    /// <summary>Parsed once per pattern for the resident app; null for an invalid pattern.</summary>
+    private static Regex? Compiled(string pattern)
+    {
+        if (Cache.Count > 256)
+            Cache.Clear();
+        return Cache.GetOrAdd(pattern, static p =>
+        {
+            try { return new Regex(p, RegexOptions.IgnoreCase | RegexOptions.CultureInvariant, Timeout); }
+            catch (ArgumentException) { return null; }
+        });
+    }
 
     public static RewriteResult Rewrite(string url, IEnumerable<RewriteRule> rules)
     {
@@ -19,16 +32,17 @@ public static class UrlRewriter
             if (!rule.Enabled || string.IsNullOrWhiteSpace(rule.Pattern) || string.IsNullOrWhiteSpace(rule.Replacement))
                 continue;
 
-            Regex regex;
-            try { regex = new Regex(rule.Pattern, RegexOptions.IgnoreCase | RegexOptions.CultureInvariant, Timeout); }
-            catch (ArgumentException) { continue; }
+            if (Compiled(rule.Pattern) is not { } regex)
+                continue;
 
             try
             {
-                if (!regex.IsMatch(url))
+                // One match, reused for the replacement (IsMatch and then Replace ran the pattern twice).
+                var match = regex.Match(url);
+                if (!match.Success)
                     continue;
 
-                string result = regex.Replace(url, rule.Replacement, 1);
+                string result = string.Concat(url.AsSpan(0, match.Index), match.Result(rule.Replacement), url.AsSpan(match.Index + match.Length));
                 if (IsSafeResult(result, rule.Replacement))
                     return new RewriteResult(result, rule);
             }

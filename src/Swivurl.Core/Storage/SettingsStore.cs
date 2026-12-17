@@ -54,10 +54,19 @@ public sealed class SettingsStore(string path)
         }
     }
 
-    public void Save(Settings settings)
+    public void Save(Settings settings) => SaveSerialized(Snapshot(settings));
+
+    /// <summary>The text <see cref="Save"/> would write. Taken on the thread that owns the settings.</summary>
+    public static string Snapshot(Settings settings)
     {
         settings.SchemaVersion = Settings.CurrentSchemaVersion;
-        AtomicFile.WriteAllText(FilePath, Serialize(settings));
+        return Serialize(settings);
+    }
+
+    /// <summary>Writes a <see cref="Snapshot"/>; safe from any thread.</summary>
+    public void SaveSerialized(string json)
+    {
+        AtomicFile.WriteAllText(FilePath, json);
         LastLoadFailed = false;
     }
 
