@@ -49,12 +49,20 @@ internal static class LinksPage
             "\uE8AB",
             Ui.Toggle(s.General.UnwrapRedirects, on => { s.General.UnwrapRedirects = on; w.Save(); })));
 
+        var fromBrowsers = Ui.Card(
+            T("Also for links copied in a browser", "وللروابط المنسوخة داخل متصفح أيضًا"),
+            T("Show the bar when you copy a link inside a browser too, to open it in another one.",
+              "أظهر الشريط أيضًا عند نسخ رابط داخل متصفح، لفتحه في متصفح آخر."),
+            "\uE737",
+            Ui.Toggle(s.General.OfferCopiedLinksFromBrowsers, on => { s.General.OfferCopiedLinksFromBrowsers = on; w.Save(); }));
+        fromBrowsers.IsEnabled = s.General.OfferCopiedLinks;
         page.Children.Add(Ui.Card(
             T("Offer to open copied links", "عرض فتح الروابط المنسوخة"),
             T("After you copy a link, a small bar in the corner of the screen opens it in the browser you click. Works while Swivurl runs in the tray; copies from password managers are ignored.",
               "بعد نسخ رابط، يظهر شريط صغير في زاوية الشاشة يفتحه في المتصفح الذي تضغط عليه. يعمل أثناء تشغيل Swivurl في شريط المهام، ويتجاهل ما يُنسخ من مديري كلمات المرور."),
             "\uE8C8",
-            Ui.Toggle(s.General.OfferCopiedLinks, on => { s.General.OfferCopiedLinks = on; w.Save(); })));
+            Ui.Toggle(s.General.OfferCopiedLinks, on => { s.General.OfferCopiedLinks = on; fromBrowsers.IsEnabled = on; w.Save(); })));
+        page.Children.Add(fromBrowsers);
 
         // ---- Rewrite rules ----
         page.Children.Add(Ui.Section(T("Rewrite links", "إعادة كتابة الروابط")));

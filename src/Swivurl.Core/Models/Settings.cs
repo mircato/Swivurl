@@ -47,10 +47,16 @@ public sealed class GeneralSettings
     public bool UnwrapRedirects { get; set; } = true;
 
     /// <summary>
-    /// After a link is copied, offer to open it in a browser. Off by default: it reads the clipboard (only
-    /// while Swivurl runs, and never copies marked as secret).
+    /// After a link is copied, offer to open it in a browser. The clipboard is read only while Swivurl runs,
+    /// and never copies marked as secret.
     /// </summary>
-    public bool OfferCopiedLinks { get; set; }
+    public bool OfferCopiedLinks { get; set; } = true;
+
+    /// <summary>
+    /// Also offer links copied inside a browser. Off by default: copying from the address bar is common
+    /// and the link is usually already open where the user wants it.
+    /// </summary>
+    public bool OfferCopiedLinksFromBrowsers { get; set; }
 
     /// <summary>Look for a newer version once a day (only the release feed is contacted).</summary>
     public bool CheckForUpdates { get; set; } = true;

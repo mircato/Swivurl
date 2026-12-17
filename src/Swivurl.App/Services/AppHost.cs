@@ -368,6 +368,8 @@ public sealed class AppHost(DispatcherQueue dispatcher)
         // Copied from the picker on screen (by keyboard in another app, say): it is already being asked about.
         if (_picker?.CurrentLink == url)
             return;
+        if (!Settings.General.OfferCopiedLinksFromBrowsers && CopiedLink.IsFromBrowser(sourceApp, Settings.Browsers))
+            return;
         Log.Info($"Link copied in {sourceApp ?? "unknown"}; offering to open it");
         _toast ??= new Views.ClipboardToast(this);
         _toast.Show(url, sourceApp, Settings);

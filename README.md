@@ -63,8 +63,8 @@ weekdays or weekends, and time of day. Rules are checked top to bottom, and a bu
 Opens instantly on the screen you clicked on, lists your browsers **and their profiles**
 (Chrome, Edge, Brave, Vivaldi, Firefox…), with <kbd>1</kbd>–<kbd>9</kbd>,
 <kbd>Shift</kbd> for private and <kbd>Esc</kbd> to cancel. Copy the link without opening it.
-Copied a link somewhere? Turn on *Offer to open copied links* and a small bar in the corner opens it
-in the browser you click.
+Copied a link in another app? A small bar in the corner opens it in the browser you click
+(*Offer to open copied links*; links copied inside a browser only if you turn that on too).
 
 </td>
 </tr>

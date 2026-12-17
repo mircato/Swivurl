@@ -1,3 +1,6 @@
+using Swivurl.Core.Launching;
+using Swivurl.Core.Models;
+
 namespace Swivurl.Core.Routing;
 
 /// <summary>
@@ -34,5 +37,23 @@ public static class CopiedLink
             return null;
 
         return link;
+    }
+
+    /// <summary>
+    /// True when the program the link was copied in is a browser: one Swivurl knows by name, or one in the
+    /// user's list (a browser added by hand has its own name).
+    /// </summary>
+    public static bool IsFromBrowser(string? sourceApp, IEnumerable<BrowserEntry> browsers)
+    {
+        if (string.IsNullOrEmpty(sourceApp))
+            return false;
+        if (BrowserKind.IsKnownName(sourceApp))
+            return true;
+        foreach (var browser in browsers)
+        {
+            if (string.Equals(Path.GetFileNameWithoutExtension(browser.ExecutablePath), sourceApp, StringComparison.OrdinalIgnoreCase))
+                return true;
+        }
+        return false;
     }
 }
