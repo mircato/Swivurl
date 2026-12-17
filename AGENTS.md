@@ -84,11 +84,11 @@ P/Invoke string parameter becomes `""`; use a small C# file (`dotnet run --file 
   digest and size, so assets must be uploaded by that workflow.
 - CI (`ci.yml`) builds, tests and publishes on x64 and arm64 for every push and PR.
 
-## Current state (2026-12-17)
+## Current state (2026-12-17, after v2.0.3)
 
-- Released: v2.0.0, v2.0.1 and **v2.0.2** (latest).
-- v2.0.2 carries the fixes from two external audits (Codex and Gemini). A third full audit (Dec 2026) is
-  fixed on `main` after v2.0.2, not pushed or released yet (would be v2.0.3). 328 tests pass.
+- Released: v2.0.0 to v2.0.2, and **v2.0.3** (latest). Nothing is waiting to be pushed or released.
+- v2.0.2 carries the fixes from two external audits (Codex and Gemini); v2.0.3 those of a third full audit.
+  328 tests pass.
 - Still open from the third audit: links from New Outlook / Teams may come from `msedgewebview2` and show it
   as the source; needs checking on a machine with New Outlook before adding it to `CommandRelays`.
 - Tests that block threads (pipe, launcher) must not run many blocking senders on the thread pool: CI runners
