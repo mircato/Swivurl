@@ -86,7 +86,9 @@ P/Invoke string parameter becomes `""`; use a small C# file (`dotnet run --file 
 
 ## Current state (2026-12-17, after v2.0.3)
 
-- Released: v2.0.0 to v2.0.2, and **v2.0.3** (latest). Nothing is waiting to be pushed or released.
+- Released: v2.0.0 to v2.0.2, and **v2.0.3** (latest). On `main` after it, not pushed yet (planned as v2.1.0):
+  skipping redirect links (`RedirectUnwrapper`; Safe Links keeps its check), the picker's "what changed" line,
+  ETag update checks, icons kept on disk.
 - v2.0.2 carries the fixes from two external audits (Codex and Gemini); v2.0.3 those of a third full audit.
   328 tests pass.
 - Still open from the third audit: links from New Outlook / Teams may come from `msedgewebview2` and show it
