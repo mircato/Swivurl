@@ -133,7 +133,9 @@ public sealed partial class PickerWindow : Window
     private void FillLink(LaunchRequest request)
     {
         string url = request.Url!;
-        HostText.Text = Uri.TryCreate(url, UriKind.Absolute, out var uri) ? RememberedSites.HostOf(uri) : url;
+        HostText.Text = !Uri.TryCreate(url, UriKind.Absolute, out var uri) ? url
+            : uri.IsFile ? Path.GetFileName(uri.LocalPath)
+            : RememberedSites.HostOf(uri);
         UrlText.Text = url;
         ToolTipService.SetToolTip(UrlText, url);
 
@@ -145,7 +147,7 @@ public sealed partial class PickerWindow : Window
         PrivateCheck.IsChecked = request.SuggestedPrivate;
         RememberCheck.IsChecked = false;
         RememberCheck.Content = Strings.RememberFor(uri is null ? url : RememberedSites.HostOf(uri));
-        RememberCheck.Visibility = Vis(uri is not null);
+        RememberCheck.Visibility = Vis(uri is not null && RoutePlanner.IsWebUrl(url));
         CopyIcon.Glyph = "";
     }
 
@@ -279,13 +281,19 @@ public sealed partial class PickerWindow : Window
     private void OnSetDefaultClick(object sender, RoutedEventArgs e) =>
         ReadyStatus.Text = AppHost.MakeDefault() ?? Strings.SetDefaultNext;
 
-    private void OnSettingsClick(object sender, RoutedEventArgs e)
-    {
-        Dismiss();
-        _host.OpenSettings();
-    }
+    private void OnSettingsClick(object sender, RoutedEventArgs e) => _host.OpenSettingsFromPicker(_request);
 
     public bool IsShowing => AppWindow.IsVisible;
+
+    /// <summary>The link the user is being asked about, or null when none is on screen.</summary>
+    public string? CurrentLink => IsShowing && !_dismissing ? _request.Url : null;
+
+    /// <summary>"2 more links waiting" under the link, so a queued link is not a surprise.</summary>
+    public void ShowWaiting(int count)
+    {
+        WaitingText.Text = Strings.LinksWaiting(count);
+        WaitingBadge.Visibility = Vis(count > 0 && CurrentLink is not null);
+    }
 
     /// <summary>
     /// The buttons sit inside the drag area; without passthrough regions the title bar would swallow

@@ -40,6 +40,48 @@ public class RememberedSitesTests
     }
 
     [Fact]
+    public void A_hand_written_rule_for_the_same_site_is_not_deleted()
+    {
+        var s = new Settings { Browsers = [Edge, Chrome], Rules = [new Rule { Name = "Work stuff", UrlPattern = "a.com", TargetBrowserId = "edge" }] };
+        var added = RememberedSites.Remember(s, "https://a.com/", Chrome, false);
+        Assert.Equal(2, s.Rules.Count);
+        Assert.Same(added, s.Rules[0]); // the newer choice wins, the hand rule is kept
+        Assert.True(added!.Remembered);
+    }
+
+    [Fact]
+    public void Narrower_rules_still_win_after_remembering()
+    {
+        var fromSlack = new Rule { Name = "Slack links", UrlPattern = "a.com", SourceApps = ["slack"], TargetBrowserId = "edge" };
+        var mail = new Rule { Name = "Mail", UrlPattern = "mail.a.com", TargetBrowserId = "edge" };
+        var path = new Rule { Name = "Docs", UrlPattern = "a.com/docs", TargetBrowserId = "edge" };
+        var broad = new Rule { Name = "Everything", UrlPattern = "*", TargetBrowserId = "edge" };
+        var s = new Settings { Browsers = [Edge, Chrome], Rules = [fromSlack, mail, path, broad] };
+
+        RememberedSites.Remember(s, "https://a.com/x", Chrome, false);
+
+        Assert.Equal("a.com", s.Rules[3].UrlPattern); // after the three narrower rules, before the broad one
+        Assert.Same(broad, s.Rules[4]);
+        var slack = RouteContext.Create("slack");
+        var anywhere = RouteContext.Create(null);
+        Assert.Equal("edge", RoutePlanner.Plan("https://a.com/x", slack, s).Browser?.Id);
+        Assert.Equal("edge", RoutePlanner.Plan("https://mail.a.com/", anywhere, s).Browser?.Id);
+        Assert.Equal("edge", RoutePlanner.Plan("https://a.com/docs/1", anywhere, s).Browser?.Id);
+        Assert.Equal("chrome", RoutePlanner.Plan("https://a.com/x", anywhere, s).Browser?.Id);
+    }
+
+    [Fact]
+    public void Remembering_again_keeps_the_rule_where_the_user_moved_it()
+    {
+        var s = new Settings { Rules = [new Rule { Name = "first", UrlPattern = "*", TargetBrowserId = "edge" }] };
+        RememberedSites.Remember(s, "https://a.com/", Edge, false);
+        s.Rules.Reverse(); // the user moved it below "first"
+        RememberedSites.Remember(s, "https://a.com/", Chrome, false);
+        Assert.Equal("first", s.Rules[0].Name);
+        Assert.Equal("chrome", s.Rules[1].TargetBrowserId);
+    }
+
+    [Fact]
     public void Links_without_a_host_are_ignored() =>
         Assert.Null(RememberedSites.Remember(new Settings(), "mailto:x@y.com", Edge, false));
 }

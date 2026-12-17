@@ -21,11 +21,22 @@ public static partial class PipeChannel
     /// <summary>A redirected data folder (tests, portable installs) gets its own pipe.</summary>
     public static string PipeNameFor(string? dataDirOverride)
     {
-        string name = $"Swivurl.{Environment.UserName}.{System.Diagnostics.Process.GetCurrentProcess().SessionId}";
+        string name = $"Swivurl.{Environment.UserName}.{SessionId}";
         if (!string.IsNullOrEmpty(dataDirOverride))
             name += "." + Convert.ToHexStringLower(System.Security.Cryptography.SHA256.HashData(Encoding.UTF8.GetBytes(dataDirOverride)), 0, 6);
         return name;
     }
+
+    private static readonly int SessionId = CurrentSessionId();
+
+    private static int CurrentSessionId()
+    {
+        using var self = System.Diagnostics.Process.GetCurrentProcess();
+        return self.SessionId;
+    }
+
+    /// <summary>Instances kept listening at once, so links clicked in quick succession always find a free one.</summary>
+    private const int Listeners = 4;
 
     /// <summary>Returns true only when the app confirmed it received the request.</summary>
     public static bool TrySend(LaunchRequest request, int timeoutMs = 400, string? pipeName = null)
@@ -39,7 +50,7 @@ public static partial class PipeChannel
 
         try
         {
-            using var client = new NamedPipeClientStream(".", pipeName, PipeDirection.InOut, PipeOptions.CurrentUserOnly);
+            using var client = new NamedPipeClientStream(".", pipeName, PipeDirection.InOut, PipeOptions.Asynchronous | PipeOptions.CurrentUserOnly);
             client.Connect(timeoutMs);
             byte[] payload = Encoding.UTF8.GetBytes(JsonSerializer.Serialize(request, SwivurlCompactJsonContext.Default.LaunchRequest) + "\n");
             client.Write(payload);
@@ -61,41 +72,73 @@ public static partial class PipeChannel
         }
     }
 
-    /// <summary>Serves requests until cancelled. <paramref name="onRequest"/> runs on a background thread.</summary>
-    public static async Task ServeAsync(Action<LaunchRequest> onRequest, CancellationToken token, string? pipeName = null)
+    /// <summary>
+    /// Serves requests until cancelled. <paramref name="onRequest"/> runs on a background thread and returns
+    /// whether the request was accepted; only then is it acknowledged, so the launcher falls back otherwise.
+    /// Several instances listen at once: with one, the pipe would not exist between accepting a connection
+    /// and creating the next instance, and a second link clicked in that moment would miss the running app.
+    /// </summary>
+    public static Task ServeAsync(Func<LaunchRequest, bool> onRequest, CancellationToken token, string? pipeName = null)
     {
         pipeName ??= PipeName;
+        var listeners = new Task[Listeners];
+        for (int i = 0; i < listeners.Length; i++)
+            listeners[i] = ListenAsync(onRequest, token, pipeName);
+        return Task.WhenAll(listeners);
+    }
+
+    private static async Task ListenAsync(Func<LaunchRequest, bool> onRequest, CancellationToken token, string pipeName)
+    {
         while (!token.IsCancellationRequested)
         {
+            NamedPipeServerStream? server = null;
             try
             {
-                await using var server = new NamedPipeServerStream(pipeName, PipeDirection.InOut,
+                server = new NamedPipeServerStream(pipeName, PipeDirection.InOut,
                     NamedPipeServerStream.MaxAllowedServerInstances, PipeTransmissionMode.Byte,
                     PipeOptions.Asynchronous | PipeOptions.CurrentUserOnly);
                 await server.WaitForConnectionAsync(token);
-
-                using var timeout = CancellationTokenSource.CreateLinkedTokenSource(token);
-                timeout.CancelAfter(2000);
-                string? line = await ReadLineAsync(server, timeout.Token);
-                if (line is null)
-                    continue;
-
-                var request = JsonSerializer.Deserialize(line, SwivurlCompactJsonContext.Default.LaunchRequest);
-                if (request is null)
-                    continue;
-
-                await server.WriteAsync(new[] { Ack }, timeout.Token);
-                await server.FlushAsync(timeout.Token);
-                onRequest(request);
             }
             catch (OperationCanceledException) when (token.IsCancellationRequested)
             {
+                server?.Dispose();
                 break;
             }
-            catch (Exception ex) when (ex is IOException or JsonException or OperationCanceledException)
+            catch (IOException ex)
             {
-                Log.Warn($"Pipe request dropped: {ex.Message}");
+                server?.Dispose();
+                Log.Warn($"Pipe listener failed: {ex.Message}");
+                await Task.Delay(100, CancellationToken.None);
+                continue;
             }
+
+            // Hand the connection off and listen again right away, so the pipe always has free instances.
+            _ = HandleAsync(server, onRequest, token);
+        }
+    }
+
+    private static async Task HandleAsync(NamedPipeServerStream server, Func<LaunchRequest, bool> onRequest, CancellationToken token)
+    {
+        await using var _ = server;
+        try
+        {
+            using var timeout = CancellationTokenSource.CreateLinkedTokenSource(token);
+            timeout.CancelAfter(2000);
+            string? line = await ReadLineAsync(server, timeout.Token);
+            if (line is null)
+                return;
+
+            var request = JsonSerializer.Deserialize(line, SwivurlCompactJsonContext.Default.LaunchRequest);
+            if (request is null || !onRequest(request))
+                return; // no acknowledgement: the sender opens the link another way
+
+            await server.WriteAsync(new[] { Ack }, timeout.Token);
+            await server.FlushAsync(timeout.Token);
+        }
+        catch (Exception ex) when (ex is IOException or JsonException or OperationCanceledException)
+        {
+            if (!token.IsCancellationRequested)
+                Log.Warn($"Pipe request dropped: {ex.Message}");
         }
     }
 

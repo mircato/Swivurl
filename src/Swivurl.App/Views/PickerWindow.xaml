@@ -34,6 +34,12 @@
                                 Background="{ThemeResource SubtleFillColorSecondaryBrush}">
                             <TextBlock x:Name="SourceText" FontSize="11" Foreground="{ThemeResource TextFillColorSecondaryBrush}" />
                         </Border>
+                        <Border x:Name="WaitingBadge" Padding="8,1" CornerRadius="10" VerticalAlignment="Center"
+                                Visibility="Collapsed"
+                                Background="{ThemeResource AccentFillColorDefaultBrush}">
+                            <TextBlock x:Name="WaitingText" FontSize="11"
+                                       Foreground="{ThemeResource TextOnAccentFillColorPrimaryBrush}" />
+                        </Border>
                     </StackPanel>
                     <TextBlock x:Name="UrlText" FontSize="12" TextTrimming="CharacterEllipsis" MaxLines="1"
                                Foreground="{ThemeResource TextFillColorSecondaryBrush}" FlowDirection="LeftToRight"

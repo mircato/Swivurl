@@ -29,6 +29,9 @@ public sealed class Rule
 
     public string TargetBrowserId { get; set; } = "";
     public bool OpenPrivate { get; set; }
+
+    /// <summary>Added by "Always open ... in the chosen browser" in the picker, not written by hand.</summary>
+    public bool Remembered { get; set; }
 }
 
 public enum PatternKind

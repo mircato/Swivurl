@@ -14,6 +14,18 @@ public class UrlRewriterTests
         Assert.Equal("zoommtg://zoom.us/join?confno=123456&pwd=abc", result.Url);
     }
 
+    [Theory]
+    [InlineData("https://zoom.us/j/123?utm_source=slack&pwd=abc", "zoommtg://zoom.us/join?confno=123&pwd=abc")]
+    [InlineData("https://zoom.us/j/123?pwd=abc&from=x", "zoommtg://zoom.us/join?confno=123&pwd=abc")]
+    [InlineData("https://zoom.us/j/123", "zoommtg://zoom.us/join?confno=123&pwd=")]
+    [InlineData("https://zoom.us/j/123#pwd=nope", "zoommtg://zoom.us/join?confno=123&pwd=")]
+    public void Zoom_template_finds_the_password_anywhere_in_the_query(string link, string expected)
+    {
+        var rules = UrlRewriter.Templates();
+        rules.ForEach(r => r.Enabled = true);
+        Assert.Equal(expected, UrlRewriter.Rewrite(link, rules).Url);
+    }
+
     [Fact]
     public void First_enabled_match_wins_and_disabled_rules_are_skipped()
     {

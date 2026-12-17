@@ -220,6 +220,7 @@ internal static class RulesPage
             return false;
 
         rule.Name = name.Text.Trim();
+        rule.Remembered = false; // edited by hand now: "Always open" must not replace it
         rule.UrlPattern = string.IsNullOrWhiteSpace(pattern.Text) ? null : pattern.Text.Trim();
         rule.PatternKind = (PatternKind)kind.SelectedIndex;
         rule.SourceApps = chosenApps();

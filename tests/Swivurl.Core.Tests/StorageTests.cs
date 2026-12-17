@@ -35,8 +35,62 @@ public sealed class StorageTests : IDisposable
         string path = Path.Combine(_dir, "s.json");
         File.WriteAllText(path, "{ not json");
         Assert.NotNull(new SettingsStore(path).Load());
+        string kept = Assert.Single(Directory.GetFiles(_dir, "s.json.corrupt-*"));
+        Assert.Equal("{ not json", File.ReadAllText(kept));
+        Assert.False(File.Exists(path)); // moved aside, so the next load does not make another copy
+        new SettingsStore(path).Load();
         Assert.Single(Directory.GetFiles(_dir, "s.json.corrupt-*"));
-        Assert.Equal("{ not json", File.ReadAllText(path)); // original not overwritten
+    }
+
+    [Fact]
+    public void Unreadable_file_is_reported_so_defaults_are_not_saved_over_it()
+    {
+        string path = Path.Combine(_dir, "s.json");
+        var store = new SettingsStore(path);
+        store.Save(new Settings { FallbackBrowserId = "mine" });
+
+        using (new FileStream(path, FileMode.Open, FileAccess.ReadWrite, FileShare.None))
+        {
+            Assert.Null(store.Load().FallbackBrowserId);
+            Assert.True(store.LastLoadFailed);
+        }
+
+        Assert.Equal("mine", store.Load().FallbackBrowserId);
+        Assert.False(store.LastLoadFailed);
+    }
+
+    [Fact]
+    public void Backup_copies_the_file_aside()
+    {
+        string path = Path.Combine(_dir, "s.json");
+        var store = new SettingsStore(path);
+        store.Save(new Settings { FallbackBrowserId = "mine" });
+        Assert.True(store.TryBackup("unreadable"));
+        Assert.Contains("mine", File.ReadAllText(Assert.Single(Directory.GetFiles(_dir, "s.json.unreadable-*"))));
+    }
+
+    [Fact]
+    public void Null_entries_inside_lists_are_dropped()
+    {
+        string path = Path.Combine(_dir, "s.json");
+        File.WriteAllText(path, """{ "rules": [null, { "name": "ok" }], "browsers": [null], "rewriteRules": [null], "fileRules": [null] }""");
+        var s = new SettingsStore(path).Load();
+        Assert.Equal("ok", Assert.Single(s.Rules).Name);
+        Assert.Empty(s.Browsers);
+    }
+
+    [Fact]
+    public void Importing_a_file_that_is_just_null_is_refused() =>
+        Assert.Throws<System.Text.Json.JsonException>(() => SettingsStore.ParseExported("null"));
+
+    [Fact]
+    public void Old_zoom_template_is_upgraded_on_load()
+    {
+        string path = Path.Combine(_dir, "s.json");
+        var s = new Settings();
+        s.RewriteRules.Add(new RewriteRule { Name = "Zoom", Pattern = Swivurl.Core.Routing.UrlRewriter.OldZoomPattern, Replacement = "zoommtg://zoom.us/join?confno=$1&pwd=$2" });
+        new SettingsStore(path).Save(s);
+        Assert.Equal(Swivurl.Core.Routing.UrlRewriter.ZoomPattern, new SettingsStore(path).Load().RewriteRules.Single().Pattern);
     }
 
     [Fact]

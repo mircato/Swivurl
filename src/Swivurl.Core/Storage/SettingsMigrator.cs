@@ -22,7 +22,17 @@ internal static class SettingsMigrator
         settings.History ??= new();
         settings.Appearance ??= new();
         settings.General ??= new();
+        // ...and so can entries inside them ("rules": [null]).
+        settings.Browsers.RemoveAll(b => b is null);
+        settings.Rules.RemoveAll(r => r is null);
+        settings.RewriteRules.RemoveAll(r => r is null);
+        settings.FileRules.RemoveAll(r => r is null);
         foreach (var rule in settings.Rules)
             rule.SourceApps ??= [];
+
+        // The Zoom template before 2.0.2 only found the password when it was the first parameter.
+        foreach (var rule in settings.RewriteRules)
+            if (rule.Pattern == Routing.UrlRewriter.OldZoomPattern)
+                rule.Pattern = Routing.UrlRewriter.ZoomPattern;
     }
 }

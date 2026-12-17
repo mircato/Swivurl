@@ -26,6 +26,9 @@ public sealed class AppHost(DispatcherQueue dispatcher)
     private TrayIcon? _tray;
     private DateTime _settingsStamp;
 
+    /// <summary>Links that arrived while the picker was already asking about another one, oldest first.</summary>
+    private readonly List<LaunchRequest> _waiting = [];
+
     /// <summary>
     /// The one in-memory copy, shared by the picker and the settings window. It is replaced only when
     /// the file was changed by someone else (a text editor, another machine via roaming).
@@ -55,7 +58,7 @@ public sealed class AppHost(DispatcherQueue dispatcher)
         SetTrayEnabled(Settings.General.KeepRunningInTray);
 
         _ = Task.Run(() => PipeChannel.ServeAsync(
-            request => dispatcher.TryEnqueue(() => Handle(request)), _shutdown.Token));
+            request => !_shutdown.IsCancellationRequested && dispatcher.TryEnqueue(() => Handle(request)), _shutdown.Token));
 
         _ = Task.Run(UpdateLoopAsync);
 
@@ -78,11 +81,38 @@ public sealed class AppHost(DispatcherQueue dispatcher)
                 Exit();
                 return;
         }
+        // Never replace a link the user is still choosing for: the new one waits its turn.
+        if (request.Url is not null && _picker!.CurrentLink is not null)
+        {
+            _waiting.Add(request);
+            Log.Info($"Link queued behind the one on screen ({_waiting.Count} waiting)");
+            _picker.ShowWaiting(_waiting.Count);
+            return;
+        }
         _picker!.Present(request, Settings);
+        _picker.ShowWaiting(_waiting.Count);
+    }
+
+    /// <summary>Shows the next waiting link, if any. Returns false when there was none.</summary>
+    private bool PresentNext()
+    {
+        if (_waiting.Count == 0)
+            return false;
+        var next = _waiting[0];
+        _waiting.RemoveAt(0);
+        Handle(next);
+        return true;
     }
 
     public void SaveSettings()
     {
+        // The file existed but could not be read: what is in memory are defaults, not the user's settings.
+        // Keep a copy of the file before writing over it; if even that fails, do not write at all.
+        if (_store.LastLoadFailed && _store.Exists && !_store.TryBackup("unreadable"))
+        {
+            Log.Warn("Settings not saved: the existing file could not be read or backed up");
+            return;
+        }
         _store.Save(Settings);
         _settingsStamp = SettingsStamp();
     }
@@ -95,7 +125,9 @@ public sealed class AppHost(DispatcherQueue dispatcher)
             _settingsWindow.Closed += (_, _) =>
             {
                 _settingsWindow = null;
-                if (!Settings.General.KeepRunningInTray && !_picker!.IsShowing)
+                if (_picker!.IsShowing || PresentNext())
+                    return;
+                if (!Settings.General.KeepRunningInTray)
                     Exit();
             };
         }
@@ -151,11 +183,25 @@ public sealed class AppHost(DispatcherQueue dispatcher)
             RememberChoice(url, browser, openPrivate);
 
         _picker!.Dismiss();
-        ExitIfNothingOpen();
+        if (!PresentNext())
+            ExitIfNothingOpen();
     }
 
     /// <summary>Picker was closed without choosing.</summary>
-    public void Cancelled() => ExitIfNothingOpen();
+    public void Cancelled()
+    {
+        if (!PresentNext())
+            ExitIfNothingOpen();
+    }
+
+    /// <summary>The picker's settings button: the link on screen waits until the settings window closes.</summary>
+    public void OpenSettingsFromPicker(LaunchRequest current)
+    {
+        if (current.Url is not null)
+            _waiting.Insert(0, current);
+        _picker!.Dismiss();
+        OpenSettings();
+    }
 
     private void ExitIfNothingOpen()
     {
@@ -189,7 +235,10 @@ public sealed class AppHost(DispatcherQueue dispatcher)
         if (SettingsStamp() == _settingsStamp)
             return;
         Log.Info("Settings changed on disk; reloading");
-        Settings = _store.Load();
+        var loaded = _store.Load();
+        if (_store.LastLoadFailed)
+            return; // keep what we have and try again with the next link
+        Settings = loaded;
         _settingsStamp = SettingsStamp();
         Strings.Apply(Settings.Appearance.Language);
         _settingsWindow?.Rebuild();
@@ -202,6 +251,11 @@ public sealed class AppHost(DispatcherQueue dispatcher)
     {
         bool firstRun = !_store.Exists;
         var settings = _store.Load();
+        for (int attempt = 0; _store.LastLoadFailed && attempt < 5; attempt++)
+        {
+            Thread.Sleep(200); // another program (antivirus, sync client) may hold the file for a moment
+            settings = _store.Load();
+        }
         bool changed = firstRun;
 
         if (settings.General.WeekendDays is null)
@@ -216,7 +270,9 @@ public sealed class AppHost(DispatcherQueue dispatcher)
         SyncStartupEntry(settings);
 
         Settings = settings;
-        if (changed)
+        if (_store.LastLoadFailed)
+            _settingsStamp = default; // unreadable: reload at the next link instead of saving defaults over it
+        else if (changed)
             SaveSettings();
         else
             _settingsStamp = SettingsStamp();

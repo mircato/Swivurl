@@ -60,10 +60,15 @@ public static class UrlRewriter
         return uri.Scheme == Uri.UriSchemeHttp || uri.Scheme == Uri.UriSchemeHttps;
     }
 
+    internal const string OldZoomPattern = @"^https?://(?:[\w-]+\.)?zoom\.us/j/(\d+)(?:\?pwd=([\w.-]+))?.*$";
+
+    /// <summary>The password may come anywhere in the query ("?from=slack&amp;pwd=..."), not only first.</summary>
+    internal const string ZoomPattern = @"^https?://(?:[\w-]+\.)?zoom\.us/j/(\d+)(?:\?(?:[^#]*?&)?pwd=([\w.-]+))?.*$";
+
     public static List<RewriteRule> Templates() =>
     [
         new() { Name = "Zoom → desktop app", Enabled = false,
-                Pattern = @"^https?://(?:[\w-]+\.)?zoom\.us/j/(\d+)(?:\?pwd=([\w.-]+))?.*$",
+                Pattern = ZoomPattern,
                 Replacement = "zoommtg://zoom.us/join?confno=$1&pwd=$2" },
         new() { Name = "Teams meeting → desktop app", Enabled = false,
                 Pattern = @"^https?://teams\.microsoft\.com/l/meetup-join/(.*)$",

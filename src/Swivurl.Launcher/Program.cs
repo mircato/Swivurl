@@ -68,19 +68,35 @@ internal static partial class Program
             Log.Info(url == original ? "Short link left as is" : "Short link expanded");
         }
 
-        var plan = RoutePlanner.Plan(url, RouteContext.Create(source, settings.General.WeekendDays), settings);
-        Log.Info($"Link from {source ?? "unknown"}: {plan.Action} ({string.Join(" | ", plan.Trace ?? [])})");
+        var context = RouteContext.Create(source, settings.General.WeekendDays);
+        var plan = RoutePlanner.Plan(url, context, settings);
+        // Never the link itself: the log is attached to bug reports, and links carry tokens and meeting passwords.
+        Log.Info($"Link from {source ?? "unknown"}: {plan.Action}{(plan.Rule is null ? "" : $" by rule \"{plan.Rule.Name}\"")}");
 
         var executor = new RouteExecutor(settings, HistoryStore.Default);
+        BrowserEntry? failed = null;
         if (plan.Action != RouteAction.ShowPicker && executor.TryExecute(plan, source))
             return 0;
+        if (plan.Action == RouteAction.OpenInBrowser)
+            failed = plan.Browser;
+
+        // A rewrite pointed at an app that is not installed (zoommtg:, msteams:): the web link still works.
+        if (plan.Action == RouteAction.OpenExternal)
+        {
+            Log.Warn("The rewritten link could not be opened; using the original link");
+            plan = RoutePlanner.Plan(url, context, settings, applyRewrites: false);
+            if (plan.Action != RouteAction.ShowPicker && executor.TryExecute(plan, source))
+                return 0;
+            if (plan.Action == RouteAction.OpenInBrowser)
+                failed = plan.Browser;
+        }
 
         var request = new LaunchRequest
         {
             Url = string.IsNullOrEmpty(plan.Url) ? null : plan.Url,
             OriginalUrl = original,
             SourceApp = source,
-            SuggestedBrowserId = plan.Browser?.Id,
+            SuggestedBrowserId = plan.Browser == failed ? null : plan.Browser?.Id,
             SuggestedPrivate = plan.OpenPrivate,
         };
 
@@ -91,7 +107,7 @@ internal static partial class Program
         if (TryStartApp(request))
             return 0;
 
-        return OpenFallback(plan, settings, executor, source) ? 0 : 1;
+        return OpenFallback(plan, settings, executor, source, failed) ? 0 : 1;
     }
 
     /// <summary>Started from Settings → Apps → Installed apps (the uninstall entry points here).</summary>
@@ -111,12 +127,14 @@ internal static partial class Program
             StartupRegistration.ForCurrentUser().Set(false, installer.AppPath);
         }
         installer.RemoveEntries();
-        installer.ScheduleFolderRemoval();
 
         if (!quiet)
             NativeDialog.Info(NativeDialog.T(
                 "Swivurl was uninstalled. Choose another default browser in Windows Settings if it asks.",
                 "تم إلغاء تثبيت Swivurl. اختر متصفحًا افتراضيًا آخر من إعدادات Windows إذا طُلب منك."));
+
+        // Last, right before exiting: this program runs from the folder, which cannot go while it is open.
+        installer.ScheduleFolderRemoval();
         return 0;
     }
 
@@ -160,37 +178,52 @@ internal static partial class Program
         }
     }
 
-    private static bool OpenFallback(RoutePlan plan, Settings settings, RouteExecutor executor, string? source)
+    /// <summary>The app could not be reached: open the link in a browser rather than lose it.</summary>
+    private static bool OpenFallback(RoutePlan plan, Settings settings, RouteExecutor executor, string? source, BrowserEntry? failed)
     {
-        if (!plan.IsWebUrl)
+        if (!plan.IsBrowsable)
         {
             ShowError("Swivurl is not running and could not be started.");
             return false;
         }
 
-        var browser = plan.Browser
-            ?? settings.Browsers.FirstOrDefault(b => b.Id == settings.FallbackBrowserId && b.IsInstalled)
-            ?? settings.Browsers.FirstOrDefault(b => b.IsInstalled && !b.Hidden)
-            ?? BrowserDetector.Detect().FirstOrDefault();
+        // Each candidate once, best first, skipping the browser that already failed for this link.
+        var candidates = new List<BrowserEntry>();
+        void Add(BrowserEntry? b)
+        {
+            if (b is not null && b != failed && !string.IsNullOrEmpty(b.ExecutablePath) &&
+                !candidates.Any(c => string.Equals(c.ExecutablePath, b.ExecutablePath, StringComparison.OrdinalIgnoreCase) && c.Profile == b.Profile))
+                candidates.Add(b);
+        }
+        Add(plan.Browser);
+        Add(settings.Browsers.FirstOrDefault(b => b.Id == settings.FallbackBrowserId && b.IsInstalled));
+        foreach (var b in settings.Browsers.Where(b => b.IsInstalled && !b.Hidden)) Add(b);
+        if (candidates.Count == 0)
+            foreach (var b in BrowserDetector.Detect()) Add(b);
 
-        if (browser is null)
+        if (candidates.Count == 0)
         {
             ShowError("Swivurl could not find any browser to open this link.");
             return false;
         }
 
-        Log.Warn($"Falling back to {browser.Name}");
-        try
+        Exception? last = null;
+        foreach (var browser in candidates)
         {
-            executor.OpenInBrowser(browser, plan.Url, plan.OpenPrivate, source);
-            return true;
+            Log.Warn($"Falling back to {browser.Name}");
+            try
+            {
+                executor.OpenInBrowser(browser, plan.Url, plan.OpenPrivate, source);
+                return true;
+            }
+            catch (Exception ex) when (ex is System.ComponentModel.Win32Exception or InvalidOperationException or ArgumentException)
+            {
+                Log.Error($"Fallback browser {browser.Name} failed", ex);
+                last = ex;
+            }
         }
-        catch (Exception ex) when (ex is System.ComponentModel.Win32Exception or InvalidOperationException or ArgumentException)
-        {
-            Log.Error("Fallback browser failed", ex);
-            ShowError($"Swivurl could not open {browser.Name}.\n\n{ex.Message}");
-            return false;
-        }
+        ShowError($"Swivurl could not open this link in any browser.\n\n{last?.Message}");
+        return false;
     }
 
     private static void ShowError(string message)

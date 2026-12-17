@@ -11,6 +11,43 @@ public class RoutePlannerTests
 
     private static Settings With(params Rule[] rules) => new() { Browsers = [Chrome, Edge], Rules = [.. rules] };
 
+    [Theory]
+    [InlineData(@"C:\Users\me\Desktop\report.html", "file:///C:/Users/me/Desktop/report.html")]
+    [InlineData(@"C:\a b\page.HTM", "file:///C:/a%20b/page.HTM")]
+    [InlineData("file:///C:/x/page.html", "file:///C:/x/page.html")]
+    public void Local_web_pages_go_to_the_picker_as_file_links(string input, string expected)
+    {
+        var s = With(new Rule { Name = "all", UrlPattern = "*", TargetBrowserId = "edge" });
+        var plan = RoutePlanner.Plan(input, FromSlack, s);
+        Assert.Equal(RouteAction.ShowPicker, plan.Action);
+        Assert.Equal(expected, plan.Url);
+        Assert.True(plan.IsBrowsable);
+        Assert.NotNull(Launching.LaunchCommandBuilder.ForBrowser(Chrome, plan.Url, false));
+    }
+
+    [Theory]
+    [InlineData(@"C:\Windows\System32\calc.exe")]
+    [InlineData("file:///C:/x/script.js")]
+    public void Other_local_files_are_not_browsable(string input)
+    {
+        var plan = RoutePlanner.Plan(input, FromSlack, With());
+        Assert.False(plan.IsBrowsable);
+        Assert.Throws<ArgumentException>(() => Launching.LaunchCommandBuilder.ForBrowser(Chrome, plan.Url, false));
+    }
+
+    [Fact]
+    public void Planning_without_rewrites_keeps_the_web_link()
+    {
+        var s = With(new Rule { Name = "zoom", UrlPattern = "zoom.us", TargetBrowserId = "edge" });
+        s.RewriteRules = UrlRewriter.Templates();
+        s.RewriteRules.ForEach(r => r.Enabled = true);
+
+        Assert.Equal(RouteAction.OpenExternal, RoutePlanner.Plan("https://zoom.us/j/1?pwd=a", FromSlack, s).Action);
+        var plan = RoutePlanner.Plan("https://zoom.us/j/1?pwd=a", FromSlack, s, applyRewrites: false);
+        Assert.Equal(RouteAction.OpenInBrowser, plan.Action);
+        Assert.Equal("https://zoom.us/j/1?pwd=a", plan.Url);
+    }
+
     [Fact]
     public void First_matching_rule_opens_its_browser()
     {

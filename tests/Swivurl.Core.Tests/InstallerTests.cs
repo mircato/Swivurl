@@ -22,6 +22,29 @@ public sealed class InstallerTests : IDisposable
 
     private Installer NewInstaller() => new(Path.Combine(_root, "Programs", "Swivurl"), Path.Combine(_root, "StartMenu"), _registry, Path.Combine(_root, "Desktop"));
 
+    [Fact]
+    public async Task Folder_removal_waits_for_locked_files_and_survives_odd_folder_names()
+    {
+        string dir = Path.Combine(_root, "R&D %PATH% ^x", "Swivurl");
+        Directory.CreateDirectory(dir);
+        string file = Path.Combine(dir, "Swivurl.exe");
+        File.WriteAllText(file, "x");
+        var installer = new Installer(dir, Path.Combine(_root, "StartMenu"), _registry, Path.Combine(_root, "Desktop"));
+
+        using (new FileStream(file, FileMode.Open, FileAccess.Read, FileShare.Read)) // the uninstaller still running
+        {
+            installer.ScheduleFolderRemoval();
+            await Task.Delay(2500, TestContext.Current.CancellationToken);
+            Assert.True(Directory.Exists(dir));
+        }
+
+        var sw = System.Diagnostics.Stopwatch.StartNew();
+        while (Directory.Exists(dir) && sw.Elapsed < TimeSpan.FromSeconds(10))
+            await Task.Delay(200, TestContext.Current.CancellationToken);
+        Assert.False(Directory.Exists(dir));
+        Assert.True(Directory.Exists(Path.GetDirectoryName(dir)), "only the install folder is removed");
+    }
+
     private static MemoryStream Payload(params string[] files)
     {
         var ms = new MemoryStream();

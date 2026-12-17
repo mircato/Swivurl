@@ -71,6 +71,83 @@ public sealed class LauncherEndToEndTests : IDisposable
         Assert.Equal(["https://nobody-listening.example/"], WaitForStub());
     }
 
+    [Fact]
+    public void A_rule_browser_that_fails_falls_back_to_another_browser()
+    {
+        SaveSettings(s =>
+        {
+            s.Browsers.Insert(0, new BrowserEntry { Id = "gone", Name = "Gone", ExecutablePath = Path.Combine(_data, "missing.exe") });
+            s.FallbackBrowserId = "gone"; // the fallback is the same broken browser: it must not be tried twice
+            s.Rules.Add(new Rule { Name = "to gone", UrlPattern = "example.com", TargetBrowserId = "gone" });
+        });
+        Assert.Equal(0, RunLauncher("https://example.com/"));
+        Assert.Equal(["https://example.com/"], WaitForStub());
+    }
+
+    [Fact]
+    public void A_rewrite_to_an_app_that_is_not_installed_opens_the_web_link_instead()
+    {
+        SaveSettings(s =>
+        {
+            s.RewriteRules.Add(new RewriteRule { Name = "to nowhere", Pattern = "^https://meet\\.example/(.*)$", Replacement = "swivurl-test-nothing-handles-this://$1" });
+            s.Rules.Add(new Rule { Name = "meet", UrlPattern = "meet.example", TargetBrowserId = "stub" });
+        });
+        Assert.Equal(0, RunLauncher("https://meet.example/room?pwd=secret"));
+        Assert.Equal(["https://meet.example/room?pwd=secret"], WaitForStub());
+        Assert.DoesNotContain("secret", ReadLog());
+    }
+
+    [Fact]
+    public void The_log_never_contains_the_link()
+    {
+        SaveSettings(s =>
+        {
+            s.Rules.Add(new Rule { Name = "test", UrlPattern = "example.com", TargetBrowserId = "stub" });
+            s.History.Enabled = false;
+        });
+        Assert.Equal(0, RunLauncher("https://example.com/private/token-abc123?utm_source=x&key=sekrit"));
+        WaitForStub();
+        string log = ReadLog();
+        Assert.DoesNotContain("token-abc123", log);
+        Assert.DoesNotContain("sekrit", log);
+    }
+
+    [Fact]
+    public async Task Links_sent_back_to_back_all_reach_the_app()
+    {
+        string pipe = PipeChannel.PipeNameFor(_data + "-burst");
+        var received = new System.Collections.Concurrent.ConcurrentBag<string>();
+        using var cts = new CancellationTokenSource();
+        _ = Task.Run(() => PipeChannel.ServeAsync(r =>
+        {
+            Thread.Sleep(50); // the app is busy with each one for a moment
+            received.Add(r.Url!);
+            return true;
+        }, cts.Token, pipe), TestContext.Current.CancellationToken);
+        await Task.Delay(200, TestContext.Current.CancellationToken);
+
+        var sends = Enumerable.Range(0, 20)
+            .Select(i => Task.Run(() => PipeChannel.TrySend(new LaunchRequest { Url = $"https://e.example/{i}" }, 2000, pipe)))
+            .ToArray();
+        bool[] acked = await Task.WhenAll(sends);
+
+        Assert.All(acked, Assert.True);
+        Assert.Equal(20, received.Count);
+        await cts.CancelAsync();
+    }
+
+    [Fact]
+    public async Task A_request_the_app_does_not_accept_is_not_acknowledged()
+    {
+        string pipe = PipeChannel.PipeNameFor(_data + "-refuse");
+        using var cts = new CancellationTokenSource();
+        _ = Task.Run(() => PipeChannel.ServeAsync(_ => false, cts.Token, pipe), TestContext.Current.CancellationToken);
+        await Task.Delay(200, TestContext.Current.CancellationToken);
+
+        Assert.False(PipeChannel.TrySend(new LaunchRequest { Url = "https://e.example/" }, 400, pipe));
+        await cts.CancelAsync();
+    }
+
     [Theory]
     [InlineData("--utility-cmd-prefix=calc.exe")]
     [InlineData("file:///C:/Windows/System32/calc.exe")]

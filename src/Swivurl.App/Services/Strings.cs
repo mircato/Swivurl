@@ -24,6 +24,7 @@ public static partial class Strings
     internal static string T(string en, string ar) => _arabic ? ar : en;
 
     public static string FromApp(string app) => T($"from {app}", $"من {app}");
+    public static string LinksWaiting(int n) => n == 1 ? T("1 more link waiting", "رابط آخر في الانتظار") : T($"{n} more links waiting", $"{n} روابط أخرى في الانتظار");
     public static string PrivateWindow => T("Private window", "نافذة خاصة");
     public static string OpenPrivateTooltip => T("Open in a private window (Shift)", "فتح في نافذة خاصة (Shift)");
     public static string RememberFor(string host) => T($"Always open {host} in the chosen browser", $"افتح {host} دائمًا في المتصفح الذي تختاره");

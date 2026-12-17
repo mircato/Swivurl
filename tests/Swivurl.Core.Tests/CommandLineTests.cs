@@ -106,3 +106,13 @@ public partial class CommandLineTests
     [LibraryImport("kernel32.dll")]
     private static partial nint LocalFree(nint mem);
 }
+
+public class ProtocolAssociationTests
+{
+    [Fact]
+    public void Known_schemes_have_a_handler_and_made_up_ones_do_not()
+    {
+        Assert.True(Swivurl.Core.Platform.ProtocolAssociation.HasHandler("https"));
+        Assert.False(Swivurl.Core.Platform.ProtocolAssociation.HasHandler("swivurl-test-nothing-handles-this"));
+    }
+}

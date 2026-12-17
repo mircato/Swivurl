@@ -91,7 +91,9 @@ public sealed class ShortLinkExpander : IDisposable
         int code = (int)response.StatusCode;
         if (code is < 300 or > 399 || response.Headers.Location is not { } location)
             return null;
-        var absolute = location.IsAbsoluteUri ? location : new Uri(new Uri(requestUrl), location);
+        Uri? absolute = location;
+        if (!location.IsAbsoluteUri && !Uri.TryCreate(new Uri(requestUrl), location, out absolute))
+            return null;
         return absolute.Scheme == Uri.UriSchemeHttp || absolute.Scheme == Uri.UriSchemeHttps ? absolute.AbsoluteUri : null;
     }
 

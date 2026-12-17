@@ -12,7 +12,8 @@ public static class LaunchCommandBuilder
     /// </summary>
     public static LaunchCommand ForBrowser(BrowserEntry browser, string url, bool openPrivate)
     {
-        RequireWebUrl(url);
+        if (!Routing.RoutePlanner.IsBrowsable(url))
+            throw new ArgumentException("Not a web link or a local web page.", nameof(url));
         if (string.IsNullOrWhiteSpace(browser.ExecutablePath))
             throw new InvalidOperationException($"Browser \"{browser.Name}\" has no executable path.");
 
@@ -54,7 +55,7 @@ public static class LaunchCommandBuilder
     private static void RequireWebUrl(string url)
     {
         if (!Routing.RoutePlanner.IsWebUrl(url))
-            throw new ArgumentException($"Not an http(s) link: {url}", nameof(url));
+            throw new ArgumentException("Not an http(s) link.", nameof(url)); // the link itself stays out of logs
     }
 
     private static bool ContainsSwitch(string? args, BrowserFamily family)

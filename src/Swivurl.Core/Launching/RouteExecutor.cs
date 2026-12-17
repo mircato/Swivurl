@@ -27,6 +27,11 @@ public sealed class RouteExecutor(Settings settings, HistoryStore history)
                     return true;
 
                 case RouteAction.OpenExternal:
+                    if (!Uri.TryCreate(plan.Url, UriKind.Absolute, out var link) || !Platform.ProtocolAssociation.HasHandler(link.Scheme))
+                    {
+                        Log.Warn("No app is installed for this kind of link");
+                        return false;
+                    }
                     Start(LaunchCommandBuilder.ForExternal(plan.Url));
                     Record(plan.Url, sourceApp, "Windows", plan.Rewrite?.Name);
                     return true;
@@ -37,7 +42,7 @@ public sealed class RouteExecutor(Settings settings, HistoryStore history)
         }
         catch (Exception ex) when (ex is System.ComponentModel.Win32Exception or InvalidOperationException or ArgumentException or IOException)
         {
-            Log.Error($"Could not carry out {plan.Action} for {plan.Url}", ex);
+            Log.Error($"Could not carry out {plan.Action}", ex);
             return false;
         }
     }
@@ -60,8 +65,19 @@ public sealed class RouteExecutor(Settings settings, HistoryStore history)
         if (!command.UseShellExecute && Path.GetDirectoryName(command.FileName) is { Length: > 0 } dir)
             psi.WorkingDirectory = dir;
 
-        using var _ = Process.Start(psi);
-        Log.Info($"Started {Path.GetFileName(command.FileName)}");
+        try
+        {
+            using var _ = Process.Start(psi);
+        }
+        catch (System.ComponentModel.Win32Exception ex) when (command.UseShellExecute)
+        {
+            // .NET puts the file name, here the whole link, in the message, and callers log it.
+            throw new System.ComponentModel.Win32Exception(ex.NativeErrorCode);
+        }
+        // A shell-opened command's FileName is the link itself (zoommtg://...&pwd=...): log only its scheme.
+        Log.Info(command.UseShellExecute
+            ? $"Opened a {(Uri.TryCreate(command.FileName, UriKind.Absolute, out var u) ? u.Scheme : "?")}: link"
+            : $"Started {Path.GetFileName(command.FileName)}");
     }
 
     private void Record(string url, string? sourceApp, string target, string? ruleName)

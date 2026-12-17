@@ -126,7 +126,22 @@ public sealed class Installer(string installDir, string startMenuDir, RegistryKe
             }
         }
         Directory.CreateDirectory(Path.GetDirectoryName(installDir)!);
-        Directory.Move(staging, installDir);
+        try
+        {
+            MoveWithRetry(staging, installDir);
+        }
+        catch
+        {
+            // Put the previous copy back, so a failed update never leaves the user without Swivurl.
+            if (hadOld && !Directory.Exists(installDir))
+            {
+                try { MoveWithRetry(old, installDir); }
+                catch (Exception ex) when (ex is IOException or UnauthorizedAccessException) { Log.Error("Could not restore the previous copy", ex); }
+            }
+            try { Directory.Delete(staging, recursive: true); }
+            catch (Exception ex) when (ex is IOException or UnauthorizedAccessException) { Log.Warn($"Could not remove {staging}: {ex.Message}"); }
+            throw;
+        }
         if (hadOld)
         {
             try { DeleteWithRetry(old); }
@@ -190,19 +205,23 @@ public sealed class Installer(string installDir, string startMenuDir, RegistryKe
     }
 
     /// <summary>
-    /// The uninstaller runs from inside the folder it removes, so a hidden cmd waits for it to exit
-    /// and then deletes the folder.
+    /// The uninstaller runs from inside the folder it removes, so a hidden cmd deletes the folder once it
+    /// has exited: it tries every second for half a minute (an antivirus scan can hold a file for a while).
+    /// The path goes through an environment variable, so a folder name with &amp;, ^ or % is never parsed
+    /// as part of the command.
     /// </summary>
     public void ScheduleFolderRemoval()
     {
         if (!Directory.Exists(installDir))
             return;
-        var psi = new ProcessStartInfo("cmd.exe", $"/d /c ping -n 3 127.0.0.1 >nul & rmdir /s /q \"{installDir}\"")
+        var psi = new ProcessStartInfo("cmd.exe",
+            "/d /c for /l %i in (1,1,30) do @(ping -n 2 127.0.0.1 >nul & rmdir /s /q \"%SWIVURL_REMOVE%\" 2>nul & if not exist \"%SWIVURL_REMOVE%\" exit /b 0)")
         {
             CreateNoWindow = true,
             UseShellExecute = false,
             WorkingDirectory = Path.GetTempPath(),
         };
+        psi.Environment["SWIVURL_REMOVE"] = installDir.TrimEnd('\\');
         Process.Start(psi)?.Dispose();
     }
 

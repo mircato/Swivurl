@@ -29,6 +29,9 @@ public sealed record RoutePlan(
     IReadOnlyList<string>? Trace = null)
 {
     public bool IsWebUrl => RoutePlanner.IsWebUrl(Url);
+
+    /// <summary>Something a browser can show: a web link, or a local .html file opened from Explorer.</summary>
+    public bool IsBrowsable => RoutePlanner.IsBrowsable(Url);
 }
 
 /// <summary>
@@ -38,7 +41,10 @@ public sealed record RoutePlan(
 /// </summary>
 public static class RoutePlanner
 {
-    public static RoutePlan Plan(string? input, RouteContext context, Settings settings)
+    /// <param name="applyRewrites">
+    /// False to plan the link as it came, as when the app a rewrite pointed to (Zoom, Teams) is not installed.
+    /// </param>
+    public static RoutePlan Plan(string? input, RouteContext context, Settings settings, bool applyRewrites = true)
     {
         var trace = new List<string>();
         string original = input?.Trim() ?? "";
@@ -50,7 +56,14 @@ public static class RoutePlanner
             return new RoutePlan(original, url, RouteAction.ShowPicker, Trace: trace);
         }
 
-        var rewrite = UrlRewriter.Rewrite(url, settings.RewriteRules);
+        // Windows hands over a path when Swivurl opens .html files: a browser shows it, no rule applies.
+        if (LocalPage(url) is { } page)
+        {
+            trace.Add("Local page; asking the user.");
+            return new RoutePlan(original, page, RouteAction.ShowPicker, Trace: trace);
+        }
+
+        var rewrite = applyRewrites ? UrlRewriter.Rewrite(url, settings.RewriteRules) : new RewriteResult(url, null);
         if (rewrite.IsRewritten)
         {
             trace.Add($"Rewritten by \"{rewrite.Rule!.Name}\": {rewrite.Url}");
@@ -107,4 +120,20 @@ public static class RoutePlanner
     public static bool IsWebUrl(string url) =>
         Uri.TryCreate(url, UriKind.Absolute, out var uri) &&
         (uri.Scheme == Uri.UriSchemeHttp || uri.Scheme == Uri.UriSchemeHttps);
+
+    public static bool IsBrowsable(string url) => IsWebUrl(url) || LocalPage(url) == url;
+
+    private static readonly string[] PageExtensions = [".htm", ".html", ".xhtml", ".mht", ".mhtml"];
+
+    /// <summary>
+    /// A path or file: URL of a local web page, as a file:/// URL, or null. Only page extensions are accepted,
+    /// so a link can never make a browser open an arbitrary file.
+    /// </summary>
+    public static string? LocalPage(string url)
+    {
+        if (string.IsNullOrWhiteSpace(url) || !Uri.TryCreate(url, UriKind.Absolute, out var uri) || !uri.IsFile)
+            return null;
+        string ext = Path.GetExtension(uri.LocalPath);
+        return PageExtensions.Contains(ext, StringComparer.OrdinalIgnoreCase) ? uri.AbsoluteUri : null;
+    }
 }

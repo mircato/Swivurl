@@ -13,11 +13,18 @@ public sealed class SettingsStore(string path)
     public bool Exists => File.Exists(FilePath);
 
     /// <summary>
+    /// The last <see cref="Load"/> found the file but could not read it (locked, access denied), so it
+    /// returned defaults. Whoever saves next must not write those defaults over the user's real settings.
+    /// </summary>
+    public bool LastLoadFailed { get; private set; }
+
+    /// <summary>
     /// Never throws for a missing or unreadable file: the user would rather get defaults than a crash
     /// when clicking a link. A corrupt file is kept aside (settings.json.corrupt-*) instead of overwritten.
     /// </summary>
     public Settings Load()
     {
+        LastLoadFailed = false;
         if (!File.Exists(FilePath))
             return new Settings();
 
@@ -29,6 +36,7 @@ public sealed class SettingsStore(string path)
         catch (Exception ex) when (ex is IOException or UnauthorizedAccessException)
         {
             Log.Error("Could not read settings, using defaults", ex);
+            LastLoadFailed = true;
             return new Settings();
         }
 
@@ -50,6 +58,22 @@ public sealed class SettingsStore(string path)
     {
         settings.SchemaVersion = Settings.CurrentSchemaVersion;
         AtomicFile.WriteAllText(FilePath, Serialize(settings));
+        LastLoadFailed = false;
+    }
+
+    /// <summary>Copies the current file to settings.json.&lt;reason&gt;-&lt;time&gt;. False if it could not.</summary>
+    public bool TryBackup(string reason)
+    {
+        try
+        {
+            File.Copy(FilePath, $"{FilePath}.{reason}-{DateTime.Now:yyyyMMdd-HHmmss}", overwrite: true);
+            return true;
+        }
+        catch (Exception ex) when (ex is IOException or UnauthorizedAccessException)
+        {
+            Log.Warn($"Could not back up settings: {ex.Message}");
+            return false;
+        }
     }
 
     public static string Serialize(Settings settings) =>
@@ -61,18 +85,23 @@ public sealed class SettingsStore(string path)
     /// <summary>For importing an exported file: parses and upgrades it. Throws <see cref="JsonException"/> if invalid.</summary>
     public static Settings ParseExported(string json)
     {
-        var settings = Deserialize(json);
+        var settings = JsonSerializer.Deserialize(json, SwivurlJsonContext.Default.Settings)
+            ?? throw new JsonException("The file is empty.");
         if (settings.SchemaVersion > Settings.CurrentSchemaVersion)
             throw new JsonException($"This file comes from a newer Swivurl (settings version {settings.SchemaVersion}).");
         SettingsMigrator.Migrate(settings);
         return settings;
     }
 
+    /// <summary>
+    /// Moves the corrupt file aside, so the next load starts clean instead of making another copy for
+    /// every link clicked, and the next save does not overwrite the only copy.
+    /// </summary>
     private void TryQuarantine()
     {
         try
         {
-            File.Copy(FilePath, $"{FilePath}.corrupt-{DateTime.Now:yyyyMMdd-HHmmss}", overwrite: true);
+            File.Move(FilePath, $"{FilePath}.corrupt-{DateTime.Now:yyyyMMdd-HHmmss}", overwrite: true);
         }
         catch (Exception ex) when (ex is IOException or UnauthorizedAccessException)
         {
