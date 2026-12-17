@@ -10,9 +10,13 @@ namespace Swivurl.App.Services;
 /// <summary>Theme and backdrop from the user's settings, shared by every window.</summary>
 public static class WindowAppearance
 {
-    public static void Apply(Window window, Grid root, AppearanceSettings appearance)
+    /// <param name="current">
+    /// Where the window gets its settings later, when Windows switches between light and dark: settings
+    /// reloaded from disk are a new object, and the one passed now would be out of date by then.
+    /// </param>
+    public static void Apply(Window window, Grid root, AppearanceSettings appearance, Func<AppearanceSettings>? current = null)
     {
-        Track(window, root, appearance);
+        Track(window, root, current ?? (() => appearance));
         bool dark = appearance.Theme switch
         {
             ThemeMode.Dark => true,
@@ -50,7 +54,8 @@ public static class WindowAppearance
     // ---------------- following Windows' light/dark setting while windows are open ----------------
 
     private static readonly Windows.UI.ViewManagement.UISettings UiSettings = new();
-    private static readonly List<(WeakReference<Window> Window, Grid Root, AppearanceSettings Appearance)> Open = [];
+    /// <summary>Open windows only: each is removed when it closes, so a closed window's tree is not kept alive.</summary>
+    private static readonly List<(Window Window, Grid Root, Func<AppearanceSettings> Appearance)> Open = [];
     private static bool s_listening;
 
     private static bool SystemIsDark()
@@ -59,12 +64,14 @@ public static class WindowAppearance
         return background.R + background.G + background.B < 3 * 128;
     }
 
-    private static void Track(Window window, Grid root, AppearanceSettings appearance)
+    private static void Track(Window window, Grid root, Func<AppearanceSettings> appearance)
     {
         lock (Open)
         {
-            Open.RemoveAll(e => !e.Window.TryGetTarget(out var w) || ReferenceEquals(w, window));
-            Open.Add((new WeakReference<Window>(window), root, appearance));
+            bool known = Open.RemoveAll(e => ReferenceEquals(e.Window, window)) > 0;
+            Open.Add((window, root, appearance));
+            if (!known)
+                window.Closed += (_, _) => { lock (Open) Open.RemoveAll(e => ReferenceEquals(e.Window, window)); };
             if (s_listening)
                 return;
             s_listening = true;
@@ -75,16 +82,20 @@ public static class WindowAppearance
     /// <summary>Raised on a background thread; each window redraws on its own.</summary>
     private static void OnSystemColorsChanged()
     {
-        List<(WeakReference<Window> Window, Grid Root, AppearanceSettings Appearance)> open;
+        List<(Window Window, Grid Root, Func<AppearanceSettings> Appearance)> open;
         lock (Open)
             open = [.. Open];
-        foreach (var (reference, root, appearance) in open)
+        foreach (var (window, root, current) in open)
         {
-            if (appearance.Theme != ThemeMode.System || !reference.TryGetTarget(out var window))
-                continue;
             window.DispatcherQueue?.TryEnqueue(() =>
             {
-                try { Apply(window, root, appearance); }
+                try
+                {
+                    // Read on the window's thread, where the settings are changed.
+                    var appearance = current();
+                    if (appearance.Theme == ThemeMode.System)
+                        Apply(window, root, appearance, current);
+                }
                 catch (Exception ex) when (ex is InvalidOperationException or System.Runtime.InteropServices.COMException)
                 {
                     // the window closed in the meantime

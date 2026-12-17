@@ -84,4 +84,27 @@ public class RememberedSitesTests
     [Fact]
     public void Links_without_a_host_are_ignored() =>
         Assert.Null(RememberedSites.Remember(new Settings(), "mailto:x@y.com", Edge, false));
+
+    [Theory]
+    [InlineData("*.github.com", "https://gist.github.com/x")]
+    [InlineData("github.com?tab=repositories", "https://github.com/?tab=repositories")]
+    [InlineData("github.com/org/*", "https://github.com/org/repo")]
+    public void Remembering_a_site_keeps_narrower_rules_for_it_working(string narrower, string link)
+    {
+        var s = new Settings { Browsers = [Edge, Chrome], Rules = [new Rule { Name = "narrow", UrlPattern = narrower, TargetBrowserId = "chrome" }] };
+        RememberedSites.Remember(s, "https://github.com/", Edge, openPrivate: false);
+
+        Assert.Equal("chrome", RoutePlanner.Plan(link, RouteContext.Create(null), s).Browser?.Id);
+        Assert.Equal("edge", RoutePlanner.Plan("https://github.com/other", RouteContext.Create(null), s).Browser?.Id);
+    }
+
+    [Fact]
+    public void Remembering_localhost_keeps_a_rule_for_one_port_working()
+    {
+        var s = new Settings { Browsers = [Edge, Chrome], Rules = [new Rule { Name = "dev", UrlPattern = "localhost:3000", TargetBrowserId = "chrome" }] };
+        RememberedSites.Remember(s, "http://localhost:5000/", Edge, openPrivate: false);
+
+        Assert.Equal("chrome", RoutePlanner.Plan("http://localhost:3000/app", RouteContext.Create(null), s).Browser?.Id);
+        Assert.Equal("edge", RoutePlanner.Plan("http://localhost:5000/", RouteContext.Create(null), s).Browser?.Id);
+    }
 }

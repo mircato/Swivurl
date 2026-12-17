@@ -30,19 +30,26 @@ public static class UrlCleaner
     /// <summary>Any utm_* parameter is tracking, not only the listed ones (utm_reader, utm_name, ...).</summary>
     private const string UtmPrefix = "utm_";
 
-    private static (string Key, HashSet<string> Set)? s_active;
+    /// <summary>The user's lists as sets, trimmed like <see cref="ActiveParameters"/> trims them.</summary>
+    private sealed record Lists(string Key, HashSet<string> Active, HashSet<string> Disabled, HashSet<string> Extra);
+
+    // A reference, so another thread reads either the old lists or the new ones, never half of each
+    // (a cached tuple is a struct, which can be torn).
+    private static Lists? s_lists;
 
     /// <summary>Built once per combination of the user's additions and removals, not for every link.</summary>
-    private static HashSet<string> CachedActive(CleanerSettings settings)
+    private static Lists CachedLists(CleanerSettings settings)
     {
         string key = string.Join('\u0001', settings.ExtraParameters) + '\u0002' + string.Join('\u0001', settings.DisabledParameters);
-        var cached = s_active;
-        if (cached is { } c && c.Key == key)
-            return c.Set;
-        var set = ActiveParameters(settings);
-        s_active = (key, set);
-        return set;
+        if (s_lists is { } cached && cached.Key == key)
+            return cached;
+        var lists = new Lists(key, ActiveParameters(settings), Trimmed(settings.DisabledParameters), Trimmed(settings.ExtraParameters));
+        s_lists = lists;
+        return lists;
     }
+
+    private static HashSet<string> Trimmed(IEnumerable<string> names) =>
+        new(names.Where(n => !string.IsNullOrWhiteSpace(n)).Select(n => n.Trim()), StringComparer.OrdinalIgnoreCase);
 
     public static HashSet<string> ActiveParameters(CleanerSettings settings)
     {
@@ -59,14 +66,14 @@ public static class UrlCleaner
     /// Rebuilding the query through UriBuilder can re-encode characters and break some links, so this
     /// works on the raw string instead.
     /// </summary>
-    private static bool IsTracking(string key, string host, HashSet<string> active, CleanerSettings settings)
+    private static bool IsTracking(string key, string host, Lists lists)
     {
-        bool listed = active.Contains(key) ||
-            (key.StartsWith(UtmPrefix, StringComparison.OrdinalIgnoreCase) && !settings.DisabledParameters.Contains(key, StringComparer.OrdinalIgnoreCase));
+        bool listed = lists.Active.Contains(key) ||
+            (key.StartsWith(UtmPrefix, StringComparison.OrdinalIgnoreCase) && !lists.Disabled.Contains(key));
         if (!listed)
             return false;
         // A name the user added themselves applies everywhere.
-        if (SiteOnlyParameters.TryGetValue(key, out var sites) && !settings.ExtraParameters.Contains(key, StringComparer.OrdinalIgnoreCase))
+        if (SiteOnlyParameters.TryGetValue(key, out var sites) && !lists.Extra.Contains(key))
             return sites.Any(site => host.Equals(site, StringComparison.OrdinalIgnoreCase) || host.EndsWith("." + site, StringComparison.OrdinalIgnoreCase));
         return true;
     }
@@ -93,7 +100,7 @@ public static class UrlCleaner
         string query = hash < 0 ? url[(q + 1)..] : url[(q + 1)..hash];
         string fragment = hash < 0 ? "" : url[hash..];
 
-        var active = CachedActive(settings);
+        var lists = CachedLists(settings);
         var kept = new StringBuilder();
         bool removed = false;
 
@@ -103,7 +110,7 @@ public static class UrlCleaner
                 continue;
             int eq = part.IndexOf('=');
             string key = Unescape(eq < 0 ? part : part[..eq]);
-            if (IsTracking(key, uri.Host, active, settings))
+            if (IsTracking(key, uri.Host, lists))
             {
                 removed = true;
                 continue;

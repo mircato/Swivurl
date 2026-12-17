@@ -43,7 +43,7 @@ public static class UrlRewriter
                     continue;
 
                 string result = string.Concat(url.AsSpan(0, match.Index), match.Result(rule.Replacement), url.AsSpan(match.Index + match.Length));
-                if (IsSafeResult(result, rule.Replacement))
+                if (IsSafeResult(result, rule.Replacement, match.Index))
                     return new RewriteResult(result, rule);
             }
             catch (RegexMatchTimeoutException)
@@ -59,20 +59,26 @@ public static class UrlRewriter
     /// If the replacement starts with a capture group ("$1"), the scheme would come from the incoming
     /// link instead, so only http and https are accepted. This stops a crafted link from being turned
     /// into file:, ms-settings: or similar by a loosely written rule.
+    /// The replacement can only set the scheme when it replaces the start of the link: a rule that changes
+    /// "localhost:3000" to "localhost:8080" inside the link leaves the scheme alone, and its "localhost:" is
+    /// not a scheme.
     /// </summary>
-    internal static bool IsSafeResult(string result, string replacement)
+    internal static bool IsSafeResult(string result, string replacement, int matchIndex)
     {
         if (!Uri.TryCreate(result, UriKind.Absolute, out var uri))
             return false;
 
         int colon = replacement.IndexOf(':');
-        string literalScheme = colon > 0 && !replacement[..colon].Contains('$') ? replacement[..colon] : "";
+        string literalScheme = matchIndex == 0 && colon > 0 && SchemeSyntax.IsMatch(replacement[..colon]) ? replacement[..colon] : "";
 
         if (literalScheme.Length > 0)
             return uri.Scheme.Equals(literalScheme, StringComparison.OrdinalIgnoreCase) && !Launching.LaunchCommandBuilder.IsBlockedScheme(uri.Scheme);
 
         return uri.Scheme == Uri.UriSchemeHttp || uri.Scheme == Uri.UriSchemeHttps;
     }
+
+    /// <summary>A scheme as RFC 3986 writes it; "$1" or "(" cannot be one.</summary>
+    private static readonly Regex SchemeSyntax = new("^[A-Za-z][A-Za-z0-9+.-]*$", RegexOptions.CultureInvariant);
 
     internal const string OldZoomPattern = @"^https?://(?:[\w-]+\.)?zoom\.us/j/(\d+)(?:\?pwd=([\w.-]+))?.*$";
 

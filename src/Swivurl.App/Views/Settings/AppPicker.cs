@@ -14,8 +14,11 @@ namespace Swivurl.App.Preferences;
 /// </summary>
 internal static class AppPicker
 {
-    /// <summary>Chips for the chosen apps and a box to add more. <paramref name="read"/> returns the chosen names.</summary>
-    public static UIElement Multi(SettingsWindow w, string header, IEnumerable<string> initial, out Func<List<string>> read)
+    /// <summary>
+    /// Chips for the chosen apps and a box to add more. <paramref name="read"/> returns the chosen names;
+    /// <paramref name="changed"/> runs whenever an app is added or removed.
+    /// </summary>
+    public static UIElement Multi(SettingsWindow w, string header, IEnumerable<string> initial, out Func<List<string>> read, Action? changed = null)
     {
         var chosen = initial.Select(SourceAppCatalog.Normalize).Where(n => n.Length > 0).Distinct().ToList();
         read = () => [.. chosen];
@@ -37,6 +40,7 @@ internal static class AppPicker
                 chips.Children.Add(Chip(source, name, () => { chosen.Remove(name); Redraw(); }));
             chips.Visibility = chosen.Count > 0 ? Visibility.Visible : Visibility.Collapsed;
             hint.Visibility = chosen.Count > 0 ? Visibility.Collapsed : Visibility.Visible;
+            changed?.Invoke();
         }
 
         Wire(box, source, () => chosen, name =>

@@ -90,4 +90,15 @@ public class BrowserDetectorTests
         Assert.True(saved[1].Hidden);
         Assert.False(BrowserDetector.Merge(saved, detected));
     }
+
+    [Fact]
+    public void Opera_and_Opera_GX_get_different_ids_and_Opera_keeps_its_old_one()
+    {
+        string opera = BrowserDetector.StableId(@"C:\Users\u\AppData\Local\Programs\Opera\opera.exe");
+        string gx = BrowserDetector.StableId(@"C:\Users\u\AppData\Local\Programs\Opera GX\opera.exe");
+        Assert.NotEqual(opera, gx);
+        Assert.Equal(BrowserDetector.StableId(@"D:\opera.exe"), opera);
+        Assert.Equal("gx", BrowserDetector.Channel(@"C:\Programs\Opera GX\opera.exe"));
+        Assert.Equal("esr", BrowserDetector.Channel(@"C:\Program Files\Mozilla Firefox ESR\firefox.exe"));
+    }
 }

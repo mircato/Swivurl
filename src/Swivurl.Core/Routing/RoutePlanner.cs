@@ -153,11 +153,13 @@ public static class RoutePlanner
 
     /// <summary>
     /// A path or file: URL of a local web page, as a file:/// URL, or null. Only page extensions are accepted,
-    /// so a link can never make a browser open an arbitrary file.
+    /// so a link can never make a browser open an arbitrary file. Pages on a network share
+    /// (\\server\share, file://server/...) are refused: opening one makes Windows sign in to that server,
+    /// which hands it the user's NTLM hash.
     /// </summary>
     public static string? LocalPage(string url)
     {
-        if (string.IsNullOrWhiteSpace(url) || !Uri.TryCreate(url, UriKind.Absolute, out var uri) || !uri.IsFile)
+        if (string.IsNullOrWhiteSpace(url) || !Uri.TryCreate(url, UriKind.Absolute, out var uri) || !uri.IsFile || uri.IsUnc)
             return null;
         string ext = Path.GetExtension(uri.LocalPath);
         return PageExtensions.Contains(ext, StringComparer.OrdinalIgnoreCase) ? uri.AbsoluteUri : null;

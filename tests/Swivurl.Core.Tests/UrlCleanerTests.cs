@@ -66,4 +66,11 @@ public class UrlCleanerTests
         Assert.Equal("https://a.com/?si=1", UrlCleaner.Clean("https://a.com/?si=1&ref=me", s));
         Assert.Equal("https://a.com/?utm_source=x", UrlCleaner.Clean("https://a.com/?utm_source=x", new CleanerSettings { Enabled = false }));
     }
+
+    [Fact]
+    public void A_disabled_utm_name_written_with_spaces_is_kept()
+    {
+        var settings = new CleanerSettings { DisabledParameters = [" utm_campaign "] };
+        Assert.Equal("https://a.com/?utm_campaign=x", UrlCleaner.Clean("https://a.com/?utm_campaign=x&utm_source=y", settings));
+    }
 }

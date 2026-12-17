@@ -10,7 +10,12 @@ namespace Swivurl.Core.Storage;
     PropertyNamingPolicy = JsonKnownNamingPolicy.CamelCase,
     UseStringEnumConverter = true,
     ReadCommentHandling = System.Text.Json.JsonCommentHandling.Skip,
-    AllowTrailingCommas = true)]
+    AllowTrailingCommas = true,
+    // Before the general string converter: an unknown name must not make the whole file unreadable.
+    Converters = [
+        typeof(LenientEnumConverter<ThemeMode>), typeof(LenientEnumConverter<BackdropKind>),
+        typeof(LenientEnumConverter<PatternKind>), typeof(LenientEnumConverter<DayFilter>),
+        typeof(LenientEnumConverter<DayOfWeek>)])]
 [JsonSerializable(typeof(Settings))]
 [JsonSerializable(typeof(HistoryEntry))]
 [JsonSerializable(typeof(LaunchRequest))]

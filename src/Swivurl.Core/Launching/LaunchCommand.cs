@@ -52,7 +52,8 @@ public static class LaunchCommandBuilder
     private static readonly HashSet<string> BlockedSchemes = new(StringComparer.OrdinalIgnoreCase)
     {
         "file", "shell", "search", "search-ms", "ms-msdt", "ms-search", "javascript", "vbscript", "data",
-        "ms-officecmd", "ms-cxh", "ms-cxh-full", "ms-appinstaller", "res", "its", "mk", "hcp",
+        "ms-officecmd", "ms-cxh", "ms-cxh-full", "ms-appinstaller", "res", "its", "ms-its", "mk", "hcp",
+        "mhtml", "ms-help", "jscript",
     };
 
     /// <summary>
@@ -99,11 +100,15 @@ public static class LaunchCommandBuilder
         return new LaunchCommand(rule.AppPath, CommandLine.Join([rule.ExtraArguments, CommandLine.Quote(url)]));
     }
 
-    /// <summary>zoommtg://, msteams:// and the like are opened by whatever app Windows has registered.</summary>
+    /// <summary>
+    /// zoommtg://, msteams:// and the like are opened by whatever app Windows has registered. Never a web
+    /// link: Windows would hand it to the default browser, which is Swivurl itself, and start it again.
+    /// </summary>
     public static LaunchCommand ForExternal(string url)
     {
-        if (!Uri.TryCreate(url, UriKind.Absolute, out var uri) || uri.IsFile || uri.IsUnc || IsBlockedScheme(uri.Scheme))
-            throw new ArgumentException("Refusing to open a non-URL, a local file path or a shell scheme.", nameof(url));
+        if (!Uri.TryCreate(url, UriKind.Absolute, out var uri) || uri.IsFile || uri.IsUnc || IsBlockedScheme(uri.Scheme) ||
+            uri.Scheme == Uri.UriSchemeHttp || uri.Scheme == Uri.UriSchemeHttps)
+            throw new ArgumentException("Refusing to open a web link, a non-URL, a local file path or a shell scheme.", nameof(url));
         return new LaunchCommand(url, "", UseShellExecute: true);
     }
 

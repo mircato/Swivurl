@@ -405,7 +405,7 @@ public sealed partial class PickerWindow : Window
         SettingsLink.Content = Strings.OpenSettings;
     }
 
-    private void ApplyAppearance() => WindowAppearance.Apply(this, Root, _settings.Appearance);
+    private void ApplyAppearance() => WindowAppearance.Apply(this, Root, _settings.Appearance, () => _settings.Appearance);
 
     /// <summary>Centered on the monitor the mouse is on: that is where the user just clicked.</summary>
     private void PlaceOnCursorMonitor(int widthDip, int heightDip)

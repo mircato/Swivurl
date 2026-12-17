@@ -40,42 +40,42 @@ public sealed class HistoryStore(string path)
     }
 
     /// <summary>
-    /// Adds entries (oldest first) that are not in the history yet, same link at the same time, in one
-    /// write. For imports: running the same import twice adds nothing the second time. Returns how many were added.
+    /// Adds entries that are not in the history yet, same link at the same time, in one write. For imports:
+    /// running the same import twice adds nothing the second time. Imported links are usually older than
+    /// the ones already here, so the file is rewritten in time order (appending would put them after newer
+    /// links, where they would show as the latest), and when it is full the oldest go. Returns how many were kept.
     /// </summary>
     public int AppendNew(IReadOnlyList<HistoryEntry> entries, int maxEntries)
     {
         if (entries.Count == 0)
             return 0;
-        var known = Read().Select(e => (e.Url, e.Time)).ToHashSet();
-        var sb = new StringBuilder();
-        int added = 0;
-        foreach (var e in entries)
-        {
-            if (!known.Add((e.Url, e.Time)))
-                continue;
-            sb.Append(JsonSerializer.Serialize(e, SwivurlCompactJsonContext.Default.HistoryEntry)).Append('\n');
-            added++;
-        }
-        if (added == 0)
-            return 0;
         try
         {
+            // Read and rewritten under the lock, so a link the launcher records meanwhile is not lost.
             using var _ = Lock();
-            AtomicFile.RetryOnSharingViolation(() =>
-            {
-                using var fs = OpenForAppend();
-                fs.Write(Encoding.UTF8.GetBytes(sb.ToString()));
-            });
-            if (maxEntries > 0 && CountLines() > maxEntries)
-                Trim(maxEntries);
+            var existing = ReadOrThrow(int.MaxValue);
+            var known = existing.Select(e => (e.Url, e.Time)).ToHashSet();
+            var added = entries.Where(e => known.Add((e.Url, e.Time))).ToList();
+            if (added.Count == 0)
+                return 0;
+
+            var all = existing.Concat(added).OrderBy(e => e.Time).ToList(); // stable: equal times keep their order
+            if (maxEntries > 0 && all.Count > maxEntries)
+                all.RemoveRange(0, all.Count - maxEntries);
+            var addedSet = added.ToHashSet(ReferenceEqualityComparer.Instance);
+            int kept = all.Count(addedSet.Contains);
+
+            var sb = new StringBuilder();
+            foreach (var e in all)
+                sb.Append(JsonSerializer.Serialize(e, SwivurlCompactJsonContext.Default.HistoryEntry)).Append('\n');
+            AtomicFile.WriteAllText(FilePath, sb.ToString());
+            return kept;
         }
         catch (Exception ex) when (ex is IOException or UnauthorizedAccessException)
         {
             Log.Warn($"Could not write history: {ex.Message}");
             return 0;
         }
-        return added;
     }
 
     private FileStream OpenForAppend()
@@ -125,21 +125,28 @@ public sealed class HistoryStore(string path)
     /// <summary>Newest first. Reads from the end of the file, so asking for a few entries stays fast.</summary>
     public List<HistoryEntry> Read(int max = int.MaxValue)
     {
-        var result = new List<HistoryEntry>();
-        if (max <= 0 || !File.Exists(FilePath))
-            return result;
-
-        List<string> lines;
         try
         {
-            lines = AtomicFile.RetryOnSharingViolation(() => ReadLastLines(FilePath, max));
+            return ReadOrThrow(max);
         }
         catch (Exception ex) when (ex is IOException or UnauthorizedAccessException)
         {
             Log.Warn($"Could not read history: {ex.Message}");
-            return result;
+            return [];
         }
+    }
 
+    /// <summary>
+    /// For rewriting the file: a read that failed must not look like an empty history, or the rewrite
+    /// would replace every entry with nothing.
+    /// </summary>
+    private List<HistoryEntry> ReadOrThrow(int max)
+    {
+        var result = new List<HistoryEntry>();
+        if (max <= 0 || !File.Exists(FilePath))
+            return result;
+
+        var lines = AtomicFile.RetryOnSharingViolation(() => ReadLastLines(FilePath, max));
         foreach (var line in lines)
         {
             try
@@ -174,7 +181,7 @@ public sealed class HistoryStore(string path)
     /// <summary>Called with the lock held.</summary>
     private void Trim(int maxEntries)
     {
-        var keep = Read(maxEntries);
+        var keep = ReadOrThrow(maxEntries);
         keep.Reverse();
         var sb = new StringBuilder();
         foreach (var e in keep)

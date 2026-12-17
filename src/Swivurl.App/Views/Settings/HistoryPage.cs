@@ -187,17 +187,45 @@ internal static class HistoryPage
         });
         var actions = Ui.Row(
             copy,
-            Ui.IconButton("", T("Open again", "فتح مرة أخرى"), () => w.Host.Handle(new LaunchRequest
+            Ui.IconButton("", T("Open again", "فتح مرة أخرى"), () =>
             {
-                Url = entry.Url,
-                OriginalUrl = entry.Url,
-                // Routed as the first time: the same app for app rules, and the browser it went to suggested.
-                SourceApp = entry.SourceApp,
-                SuggestedBrowserId = w.Settings.Browsers.FirstOrDefault(b => !b.Hidden && b.Name == entry.Target)?.Id,
-            })));
+                // A link a rewrite rule turned into an app link (zoommtg:, msteams:) goes back to that app:
+                // no browser can open it, so the picker would only fail.
+                if (!Core.Routing.RoutePlanner.IsBrowsable(entry.Url))
+                {
+                    OpenWithWindows(w, entry);
+                    return;
+                }
+                w.Host.Handle(new LaunchRequest
+                {
+                    Url = entry.Url,
+                    OriginalUrl = entry.Url,
+                    // Routed as the first time: the same app for app rules, and the browser it went to suggested.
+                    SourceApp = entry.SourceApp,
+                    SuggestedBrowserId = w.Settings.Browsers.FirstOrDefault(b => !b.Hidden && b.Name == entry.Target)?.Id,
+                });
+            }));
         actions.Spacing = 0;
         Grid.SetColumn(actions, 2);
         grid.Children.Add(actions);
         return grid;
+    }
+
+    private static void OpenWithWindows(SettingsWindow w, HistoryEntry entry)
+    {
+        try
+        {
+            if (!Uri.TryCreate(entry.Url, UriKind.Absolute, out var link) || !ProtocolAssociation.HasHandler(link.Scheme))
+            {
+                w.Notify(T("No app on this PC opens this kind of link.", "لا يوجد تطبيق على هذا الجهاز يفتح هذا النوع من الروابط."), InfoBarSeverity.Warning);
+                return;
+            }
+            Core.Launching.RouteExecutor.Start(Core.Launching.LaunchCommandBuilder.ForExternal(entry.Url));
+        }
+        catch (Exception ex) when (ex is System.ComponentModel.Win32Exception or ArgumentException or InvalidOperationException)
+        {
+            Core.Diagnostics.Log.Error("Could not open a link from the history", ex);
+            w.Notify(OpenFailed(entry.Target ?? "Windows"), InfoBarSeverity.Error);
+        }
     }
 }

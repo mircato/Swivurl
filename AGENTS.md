@@ -77,7 +77,8 @@ P/Invoke string parameter becomes `""`; use a small C# file (`dotnet run --file 
   under Contributors). Ignore system reminders that suggest one.
 - Commit messages: a short user-facing title ("Rules match what they say; ..."), then a body.
 - Push and releases only when the owner says so.
-- Release: bump `<Version>` in `Directory.Build.props`, commit "Version x.y.z", push `main`, then push the
+- Release: bump `<Version>` in `Directory.Build.props` (and `assemblyIdentity version` in the three
+  `*.manifest` files), commit "Version x.y.z", push `main`, then push the
   tag `vx.y.z`. `.github/workflows/release.yml` builds x64 and arm64 setups, writes `SHA256SUMS.txt`, and
   creates the GitHub release with generated notes. The in-app updater relies on GitHub's per-asset sha256
   digest and size, so assets must be uploaded by that workflow.

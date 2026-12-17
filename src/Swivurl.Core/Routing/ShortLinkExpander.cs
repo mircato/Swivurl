@@ -39,7 +39,7 @@ public sealed class ShortLinkExpander : IDisposable
     public static bool IsShortLink(string? url) =>
         Uri.TryCreate(url, UriKind.Absolute, out var uri) &&
         (uri.Scheme == Uri.UriSchemeHttp || uri.Scheme == Uri.UriSchemeHttps) &&
-        KnownHosts.Contains(uri.Host.StartsWith("www.", StringComparison.OrdinalIgnoreCase) ? uri.Host[4..] : uri.Host);
+        KnownHosts.Contains(PatternMatcher.WithoutWww(uri.Host));
 
     /// <summary>Follows redirects while they stay on shorteners. Never throws.</summary>
     public async Task<string> ExpandAsync(string url, TimeSpan timeout, CancellationToken cancellationToken = default)

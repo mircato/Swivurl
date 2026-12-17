@@ -432,14 +432,15 @@ public sealed class AppHost(DispatcherQueue dispatcher)
             var day = TimeSpan.FromHours(24);
             var sinceLast = LastUpToDateCheck() is { } last ? DateTime.UtcNow - last : day;
             var wait = sinceLast >= day ? TimeSpan.FromSeconds(20) : day - sinceLast;
-            await Task.Delay(wait, _shutdown.Token).ConfigureAwait(false);
-            using var timer = new PeriodicTimer(day);
-            do
+            while (true)
             {
+                await Task.Delay(wait, _shutdown.Token).ConfigureAwait(false);
+                _backgroundCheckFailed = false;
                 if (Settings.General.CheckForUpdates)
                     await CheckForUpdatesAsync(background: true).ConfigureAwait(false);
+                // Offline at start (or GitHub not answering): try again in an hour, not tomorrow.
+                wait = _backgroundCheckFailed ? TimeSpan.FromHours(1) : day;
             }
-            while (await timer.WaitForNextTickAsync(_shutdown.Token).ConfigureAwait(false));
         }
         catch (OperationCanceledException)
         {
@@ -451,6 +452,8 @@ public sealed class AppHost(DispatcherQueue dispatcher)
     /// so the page can say what went wrong. <paramref name="redraw"/> false leaves redrawing the About page
     /// to the caller (its Check now button redraws once its "Checking" state has shown).
     /// </summary>
+    private volatile bool _backgroundCheckFailed;
+
     public async Task<UpdateInfo?> CheckForUpdatesAsync(bool background = false, bool redraw = true)
     {
         using var checker = new UpdateChecker(CurrentVersion);
@@ -466,6 +469,7 @@ public sealed class AppHost(DispatcherQueue dispatcher)
         catch (Exception ex) when (background && ex is HttpRequestException or OperationCanceledException or System.Text.Json.JsonException)
         {
             Log.Warn($"Update check failed: {ex.Message}");
+            _backgroundCheckFailed = true;
             return null;
         }
     }

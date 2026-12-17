@@ -197,7 +197,7 @@ internal sealed partial class SettingsWindow : Window
         _status.IsOpen = true;
     }
 
-    public void ApplyAppearance() => WindowAppearance.Apply(this, _root, Settings.Appearance);
+    public void ApplyAppearance() => WindowAppearance.Apply(this, _root, Settings.Appearance, () => Settings.Appearance);
 
     // ---------------- dialogs and pickers ----------------
 

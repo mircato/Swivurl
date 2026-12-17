@@ -99,4 +99,20 @@ public class PatternMatcherTests
     [InlineData("https://bücher.de/", "مثال.مصر", false)]
     public void Non_latin_domains_match_in_either_form(string url, string pattern, bool expected) =>
         Assert.Equal(expected, PatternMatcher.IsMatch(url, pattern, PatternKind.Auto));
+
+    [Theory]
+    [InlineData("www.github.com", "github.com")]
+    [InlineData("WWW.example.co.uk", "example.co.uk")]
+    [InlineData("www.com", "www.com")]
+    [InlineData("www.local", "www.local")]
+    [InlineData("github.com", "github.com")]
+    public void Www_is_dropped_only_when_a_real_name_is_left(string host, string expected) =>
+        Assert.Equal(expected, PatternMatcher.WithoutWww(host));
+
+    [Fact]
+    public void A_rule_for_www_com_does_not_match_every_com_site()
+    {
+        Assert.False(PatternMatcher.IsMatch("https://example.com/", "www.com", PatternKind.Auto));
+        Assert.True(PatternMatcher.IsMatch("https://www.com/", "www.com", PatternKind.Auto));
+    }
 }

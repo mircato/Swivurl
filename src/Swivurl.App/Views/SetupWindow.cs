@@ -104,7 +104,7 @@ internal sealed partial class SetupWindow : Window
             FlowDirection = FlowDirection.LeftToRight,
             HorizontalAlignment = Strings.IsRightToLeft ? HorizontalAlignment.Right : HorizontalAlignment.Left,
             FontSize = 12,
-            Foreground = Secondary,
+            Style = Secondary,
             TextTrimming = TextTrimming.CharacterEllipsis,
         });
         body.Children.Add(Card(where));
@@ -116,7 +116,7 @@ internal sealed partial class SetupWindow : Window
             options.Children.Add(new TextBlock
             {
                 Text = T("Waits quietly in the notification area, so the first link opens instantly.", "ينتظر بهدوء في منطقة الإشعارات، فيُفتح أول رابط فورًا."),
-                FontSize = 12, Foreground = Secondary, Margin = new Thickness(28, -4, 0, 8), TextWrapping = TextWrapping.Wrap,
+                FontSize = 12, Style = Secondary, Margin = new Thickness(28, -4, 0, 8), TextWrapping = TextWrapping.Wrap,
             });
             options.Children.Add(desktop);
             body.Children.Add(Card(options));
@@ -134,7 +134,7 @@ internal sealed partial class SetupWindow : Window
     {
         _busy = true;
         var bar = new ProgressBar { Maximum = 1, Height = 6 };
-        var status = new TextBlock { Text = T("Preparing…", "جارٍ التحضير…"), Foreground = Secondary };
+        var status = new TextBlock { Text = T("Preparing…", "جارٍ التحضير…"), Style = Secondary };
         var body = new StackPanel { Spacing = 18 };
         body.Children.Add(Header(_upgrade ? T("Updating Swivurl…", "جارٍ تحديث Swivurl…") : T("Installing Swivurl…", "جارٍ تثبيت Swivurl…"), null));
         var progress = new StackPanel { Spacing = 10 };
@@ -283,20 +283,19 @@ internal sealed partial class SetupWindow : Window
         var text = new StackPanel { Spacing = 6, VerticalAlignment = VerticalAlignment.Center };
         text.Children.Add(new TextBlock { Text = title, Style = (Style)Application.Current.Resources["TitleTextBlockStyle"], TextWrapping = TextWrapping.Wrap });
         if (subtitle is not null)
-            text.Children.Add(new TextBlock { Text = subtitle, Foreground = Secondary, TextWrapping = TextWrapping.Wrap });
+            text.Children.Add(new TextBlock { Text = subtitle, Style = Secondary, TextWrapping = TextWrapping.Wrap });
         Grid.SetColumn(text, 1);
         row.Children.Add(text);
         return row;
     }
 
+    // Styles, not brushes looked up in code: a style's ThemeResource follows the theme chosen in Swivurl,
+    // a brush from Application.Current.Resources follows Windows' and clashes when the two differ.
     private static Border Card(UIElement child) => new()
     {
         Child = child,
         Padding = new Thickness(18, 14, 18, 14),
-        CornerRadius = new CornerRadius(8),
-        Background = (Brush)Application.Current.Resources["CardBackgroundFillColorDefaultBrush"],
-        BorderBrush = (Brush)Application.Current.Resources["CardStrokeColorDefaultBrush"],
-        BorderThickness = new Thickness(1),
+        Style = Preferences.Ui.Style("SwCard"),
     };
 
     private static Button Accent(string text) => new()
@@ -306,7 +305,7 @@ internal sealed partial class SetupWindow : Window
         Style = (Style)Application.Current.Resources["AccentButtonStyle"],
     };
 
-    private static Brush Secondary => (Brush)Application.Current.Resources["TextFillColorSecondaryBrush"];
+    private static Style Secondary => Preferences.Ui.Style("SwSecondaryText");
 
     private void StartInstalledApp()
     {

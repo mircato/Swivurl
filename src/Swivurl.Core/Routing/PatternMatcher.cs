@@ -90,9 +90,7 @@ public static class PatternMatcher
 
         // Users paste full URLs into the box too: "https://www.github.com/org" works like "github.com/org".
         var parts = Split(pattern);
-        string host = parts.Host;
-        if (host.StartsWith("www.", StringComparison.OrdinalIgnoreCase))
-            host = host[4..];
+        string host = WithoutWww(parts.Host);
 
         if (!HostMatches(uri.IdnHost, host) && !HostMatches(uri.Host, host) &&
             !(AsciiHost(host) is { } ascii && HostMatches(uri.IdnHost, ascii)))
@@ -143,6 +141,13 @@ public static class PatternMatcher
         try { return Uri.UnescapeDataString(s); }
         catch (UriFormatException) { return s; }
     }
+
+    /// <summary>
+    /// "www.github.com" → "github.com", so a rule or a remembered site covers the bare domain too. Only when
+    /// a name is left with a dot in it: "www.com" stays as it is, or it would become "com" and match every .com site.
+    /// </summary>
+    public static string WithoutWww(string host) =>
+        host.Length > 4 && host.StartsWith("www.", StringComparison.OrdinalIgnoreCase) && host.IndexOf('.', 4) > 4 ? host[4..] : host;
 
     private static bool HostMatches(string host, string domain) =>
         domain.Length > 0 &&

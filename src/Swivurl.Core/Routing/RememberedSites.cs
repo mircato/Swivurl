@@ -6,8 +6,7 @@ namespace Swivurl.Core.Routing;
 public static class RememberedSites
 {
     /// <summary>The host as shown and remembered: "www." is dropped, so the rule also covers the bare domain.</summary>
-    public static string HostOf(Uri uri) =>
-        uri.Host.StartsWith("www.", StringComparison.OrdinalIgnoreCase) ? uri.Host[4..] : uri.Host;
+    public static string HostOf(Uri uri) => PatternMatcher.WithoutWww(uri.Host);
 
     /// <summary>Returns the rule that was added, or null for anything but an http(s) link.</summary>
     public static Rule? Remember(Settings settings, string url, BrowserEntry browser, bool openPrivate)
@@ -41,21 +40,36 @@ public static class RememberedSites
     private static bool HasNoConditions(Rule r) =>
         r.SourceApps.Count == 0 && r.Days == DayFilter.Any && r.StartTime is null && r.EndTime is null;
 
-    /// <summary>An enabled plain-domain rule that covers only part of what a rule for <paramref name="host"/> covers.</summary>
+    /// <summary>
+    /// An enabled Auto rule that covers only part of what a rule for <paramref name="host"/> covers: a
+    /// subdomain ("mail.google.com", "*.google.com"), a path or query ("google.com/work", "google.com?hl=ar"),
+    /// a port ("localhost:3000"), or conditions ("from Slack"). The remembered rule goes after these, so
+    /// they keep working.
+    /// </summary>
     private static bool IsNarrowerFor(Rule r, string host)
     {
-        if (!r.Enabled || r.PatternKind != PatternKind.Auto || string.IsNullOrWhiteSpace(r.UrlPattern) ||
-            r.UrlPattern.Contains('*') || r.UrlPattern.Contains('?'))
+        if (!r.Enabled || r.PatternKind != PatternKind.Auto || string.IsNullOrWhiteSpace(r.UrlPattern))
             return false;
 
         string p = r.UrlPattern.Trim();
         int scheme = p.IndexOf("://", StringComparison.Ordinal);
         if (scheme >= 0) p = p[(scheme + 3)..];
-        int slash = p.IndexOf('/');
-        string ruleHost = slash < 0 ? p : p[..slash];
-        bool hasPath = slash >= 0 && p.Length > slash + 1;
-        if (ruleHost.StartsWith("www.", StringComparison.OrdinalIgnoreCase))
-            ruleHost = ruleHost[4..];
+        int end = p.IndexOfAny(['/', '?', '#']);
+        string authority = end < 0 ? p : p[..end];
+        bool hasPath = end >= 0 && p[end..].TrimStart('/').Length > 0;
+        if (p.IndexOf('*', authority.Length) >= 0)
+            hasPath = true; // "github.com/org/*"
+
+        int colon = authority.LastIndexOf(':');
+        bool hasPort = colon > 0 && authority[(colon + 1)..].All(char.IsAsciiDigit) && colon < authority.Length - 1;
+        if (hasPort) authority = authority[..colon];
+
+        // "*.google.com" is every subdomain of google.com; any other "*" in the host cannot be judged here.
+        bool anySubdomain = authority.StartsWith("*.", StringComparison.Ordinal);
+        if (anySubdomain) authority = authority[2..];
+        if (authority.Contains('*'))
+            return false;
+        string ruleHost = PatternMatcher.WithoutWww(authority);
 
         bool same = ruleHost.Equals(host, StringComparison.OrdinalIgnoreCase);
         bool sub = ruleHost.EndsWith("." + host, StringComparison.OrdinalIgnoreCase);
@@ -64,7 +78,7 @@ public static class RememberedSites
         if (sub)
             return true;                                   // mail.google.com when remembering google.com
         if (same)
-            return hasPath || !HasNoConditions(r);         // google.com/work, or google.com from Slack
+            return anySubdomain || hasPath || hasPort || !HasNoConditions(r); // *.google.com, google.com/work, localhost:3000, from Slack
         return parent && !HasNoConditions(r);              // google.com from Slack, remembering mail.google.com
     }
 }

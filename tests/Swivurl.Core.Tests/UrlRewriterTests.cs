@@ -82,4 +82,18 @@ public class UrlRewriterTests
     [Fact]
     public void Invalid_regex_is_skipped() =>
         Assert.False(UrlRewriter.Rewrite("https://a.com", [new() { Pattern = "([", Replacement = "https://b.com" }]).IsRewritten);
+
+    [Fact]
+    public void A_rule_that_changes_a_port_inside_the_link_works()
+    {
+        var rules = new List<RewriteRule> { new() { Enabled = true, Pattern = "localhost:3000", Replacement = "localhost:8080" } };
+        Assert.Equal("https://localhost:8080/app", UrlRewriter.Rewrite("https://localhost:3000/app", rules).Url);
+    }
+
+    [Fact]
+    public void A_rule_that_rewrites_part_of_the_scheme_still_cannot_make_a_file_link()
+    {
+        var rules = new List<RewriteRule> { new() { Enabled = true, Pattern = "ttps://", Replacement = "ile://" } };
+        Assert.False(UrlRewriter.Rewrite("https://server/share/x.html", rules).IsRewritten);
+    }
 }

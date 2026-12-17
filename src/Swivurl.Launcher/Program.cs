@@ -115,6 +115,8 @@ internal static partial class Program
     private static int Uninstall(bool quiet)
     {
         var installer = Installer.ForCurrentUser();
+        // In the language chosen in Swivurl, like every other message (Load never throws: defaults if unreadable).
+        NativeDialog.Language = SettingsStore.Default.Load().Appearance.Language;
         if (!quiet && !NativeDialog.Confirm(NativeDialog.T(
                 "Uninstall Swivurl?\n\nLinks will open in another browser again. Your settings are kept, in case you reinstall.",
                 "هل تريد إلغاء تثبيت Swivurl؟\n\nستُفتح الروابط في متصفح آخر مرة أخرى. ستبقى إعداداتك في حال أعدت التثبيت.")))

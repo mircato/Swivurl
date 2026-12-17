@@ -78,14 +78,22 @@ public static partial class SourceAppCatalog
     [System.Runtime.InteropServices.UnmanagedCallersOnly(CallConvs = [typeof(System.Runtime.CompilerServices.CallConvStdcall)])]
     private static int CollectWindow(nint hwnd, nint state)
     {
-        if (IsWindowVisible(hwnd) != 0 && GetWindow(hwnd, GwOwner) == 0 && GetWindowTextLengthW(hwnd) > 0)
+        // Called by Windows: an exception escaping here would end the process on the spot, unlogged.
+        try
         {
-            GetWindowThreadProcessId(hwnd, out uint pid);
-            // A Store app's window is a frame owned by ApplicationFrameHost; the app is the process inside it.
-            if (SourceAppDetector.StoreAppPid(hwnd) is var app and not 0)
-                pid = app;
-            if (pid != 0 && System.Runtime.InteropServices.GCHandle.FromIntPtr(state).Target is HashSet<uint> pids)
-                pids.Add(pid);
+            if (IsWindowVisible(hwnd) != 0 && GetWindow(hwnd, GwOwner) == 0 && GetWindowTextLengthW(hwnd) > 0)
+            {
+                GetWindowThreadProcessId(hwnd, out uint pid);
+                // A Store app's window is a frame owned by ApplicationFrameHost; the app is the process inside it.
+                if (SourceAppDetector.StoreAppPid(hwnd) is var app and not 0)
+                    pid = app;
+                if (pid != 0 && System.Runtime.InteropServices.GCHandle.FromIntPtr(state).Target is HashSet<uint> pids)
+                    pids.Add(pid);
+            }
+        }
+        catch (Exception ex)
+        {
+            Diagnostics.Log.Warn($"Could not look at a window: {ex.Message}");
         }
         return 1; // keep going
     }

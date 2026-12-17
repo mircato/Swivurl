@@ -209,4 +209,46 @@ public sealed class StorageTests : IDisposable
         File.AppendAllText(h.FilePath, "{\"url\":\"https://torn");
         Assert.Equal("https://ok.com", h.Read().Single().Url);
     }
+
+    [Theory]
+    [InlineData("{}")]
+    [InlineData("[]")]
+    [InlineData("""{ "Browsers": [], "Rules": [], "DefaultBrowser": "x" }""")] // BrowserPicker's config.json
+    [InlineData("""{ "schemaVersion": 1 }""")]
+    public void Importing_a_file_that_is_not_Swivurl_settings_is_refused(string json) =>
+        Assert.ThrowsAny<System.Text.Json.JsonException>(() => SettingsStore.ParseExported(json));
+
+    [Fact]
+    public void An_unknown_name_for_a_setting_does_not_throw_away_the_settings()
+    {
+        string path = Path.Combine(_dir, "s.json");
+        File.WriteAllText(path, """
+            { "schemaVersion": 2, "rules": [ { "name": "r", "urlPattern": "a.com", "patternKind": "glob", "days": "holidays" } ],
+              "appearance": { "theme": "neon", "backdrop": "mica" } }
+            """);
+        var s = new SettingsStore(path).Load();
+
+        var rule = Assert.Single(s.Rules);
+        Assert.Equal(PatternKind.Auto, rule.PatternKind);
+        Assert.Equal(DayFilter.Any, rule.Days);
+        Assert.Equal(ThemeMode.System, s.Appearance.Theme);
+        Assert.Empty(Directory.GetFiles(_dir, "s.json.corrupt-*"));
+        Assert.Single(Directory.GetFiles(_dir, "s.json.from-version-*"));
+    }
+
+    [Fact]
+    public void Imported_history_goes_in_time_order_and_the_oldest_go_when_it_is_full()
+    {
+        var store = new HistoryStore(Path.Combine(_dir, "h.jsonl"));
+        var now = DateTimeOffset.Now;
+        store.Append(new HistoryEntry { Url = "https://new1/", Time = now.AddMinutes(-2) }, 3);
+        store.Append(new HistoryEntry { Url = "https://new2/", Time = now.AddMinutes(-1) }, 3);
+
+        int kept = store.AppendNew([
+            new HistoryEntry { Url = "https://old1/", Time = now.AddYears(-1) },
+            new HistoryEntry { Url = "https://old2/", Time = now.AddMonths(-1) }], 3);
+
+        Assert.Equal(1, kept);
+        Assert.Equal(["https://new2/", "https://new1/", "https://old2/"], store.Read().Select(e => e.Url));
+    }
 }

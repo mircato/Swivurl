@@ -96,6 +96,16 @@ public sealed class SettingsStore(string path)
     /// <summary>For importing an exported file: parses and upgrades it. Throws <see cref="JsonException"/> if invalid.</summary>
     public static Settings ParseExported(string json)
     {
+        // Every field has a default, so any JSON object ("{}", another program's config) would read as empty
+        // settings, and importing it would wipe the user's rules. An export always has these.
+        using (var doc = JsonDocument.Parse(json, new JsonDocumentOptions { CommentHandling = JsonCommentHandling.Skip, AllowTrailingCommas = true }))
+        {
+            var root = doc.RootElement;
+            if (root.ValueKind != JsonValueKind.Object ||
+                !root.TryGetProperty("schemaVersion", out var version) || version.ValueKind != JsonValueKind.Number ||
+                !(root.TryGetProperty("browsers", out _) || root.TryGetProperty("rules", out _)))
+                throw new JsonException("This is not a Swivurl settings file.");
+        }
         var settings = JsonSerializer.Deserialize(json, SwivurlJsonContext.Default.Settings)
             ?? throw new JsonException("The file is empty.");
         if (settings.SchemaVersion > Settings.CurrentSchemaVersion)

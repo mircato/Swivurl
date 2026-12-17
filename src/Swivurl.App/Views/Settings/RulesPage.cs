@@ -120,8 +120,9 @@ internal static class RulesPage
             parts.Add(T("from ", "من ") + string.Join(", ", rule.SourceApps.Select(SourceAppDetector.FriendlyName)));
         if (rule.Days == DayFilter.Workdays) parts.Add(T("workdays", "أيام العمل"));
         if (rule.Days == DayFilter.Weekends) parts.Add(T("weekends", "العطلة"));
-        if (rule.StartTime is not null && rule.EndTime is not null)
-            parts.Add($"‎{rule.StartTime}–{rule.EndTime}‎");
+        // One-sided windows too ("from 18:00"), so the card never hides a condition the rule has.
+        if (rule.StartTime is not null || rule.EndTime is not null)
+            parts.Add($"‎{rule.StartTime ?? "00:00"}–{rule.EndTime ?? "24:00"}‎");
         return parts.Count == 0 ? "" : "  ·  " + string.Join("  ·  ", parts);
     }
 
@@ -233,7 +234,8 @@ internal static class RulesPage
         kind.SelectedIndex = (int)rule.PatternKind;
         var patternError = new TextBlock { FontSize = 12, Style = Ui.Style("SwCriticalText"), TextWrapping = TextWrapping.Wrap, Visibility = Visibility.Collapsed };
 
-        var apps = AppPicker.Multi(w, T("From apps", "من التطبيقات"), rule.SourceApps, out var chosenApps);
+        Action? validate = null; // set once the dialog exists
+        var apps = AppPicker.Multi(w, T("From apps", "من التطبيقات"), rule.SourceApps, out var chosenApps, () => validate?.Invoke());
 
         var days = new ComboBox { Header = T("Days", "الأيام"), MinWidth = 200 };
         days.Items.Add(T("Any day", "أي يوم"));
@@ -280,7 +282,10 @@ internal static class RulesPage
         var dialog = w.Dialog(T("Rule", "قاعدة"), form, Strings.Save);
         void Validate()
         {
-            catchAll.Visibility = string.IsNullOrWhiteSpace(pattern.Text) && chosenApps().Count == 0 ? Visibility.Visible : Visibility.Collapsed;
+            // As RuleConditions.MatchesEverything: days or hours limit a rule too.
+            bool everything = string.IsNullOrWhiteSpace(pattern.Text) && chosenApps().Count == 0 &&
+                              days.SelectedIndex <= 0 && timeCheck.IsChecked != true;
+            catchAll.Visibility = everything ? Visibility.Visible : Visibility.Collapsed;
             string? error = PatternMatcher.Validate(string.IsNullOrWhiteSpace(pattern.Text) ? null : pattern.Text.Trim(), (PatternKind)Math.Max(0, kind.SelectedIndex));
             patternError.Text = error ?? "";
             patternError.Visibility = error is null ? Visibility.Collapsed : Visibility.Visible;
@@ -289,6 +294,9 @@ internal static class RulesPage
         pattern.TextChanged += (_, _) => Validate();
         kind.SelectionChanged += (_, _) => Validate();
         browser.SelectionChanged += (_, _) => Validate();
+        days.SelectionChanged += (_, _) => Validate();
+        timeCheck.Click += (_, _) => Validate();
+        validate = Validate;
         Validate();
 
         if (await w.ShowDialogAsync(dialog) != ContentDialogResult.Primary)

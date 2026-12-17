@@ -65,7 +65,7 @@ public static partial class Strings
     public static string LinksWaiting(int n) => n == 1 ? T("1 more link waiting", "رابط آخر في الانتظار") : T($"{n} more links waiting", $"{n} روابط أخرى في الانتظار");
     public static string PrivateWindow => T("Private window", "نافذة خاصة");
     public static string OpenPrivateTooltip => T("Open in a private window (Shift)", "فتح في نافذة خاصة (Shift)");
-    public static string RememberFor(string host) => T($"Always open {host} in the chosen browser", $"افتح {host} دائمًا في المتصفح الذي تختاره");
+    public static string RememberFor(string host) => T($"Always open {host} in the chosen browser", $"افتح {Ltr(host)} دائمًا في المتصفح الذي تختاره");
     // A left-to-right mark (U+200E) before each key makes it a left-to-right run; without it "1–9" shows as
     // "9–1" in Arabic. (Unicode isolates U+2066/U+2069 are ignored by the WinUI text renderer.)
     public static string Hint => T("1–9 open  ·  Shift = private  ·  Esc close",

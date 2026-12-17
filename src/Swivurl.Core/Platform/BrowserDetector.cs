@@ -156,7 +156,8 @@ public static class BrowserDetector
         return "b-" + Convert.ToHexStringLower(bytes, 0, 6);
     }
 
-    private static readonly string[] Channels = ["beta", "dev", "canary", "sxs", "nightly", "developer"];
+    // "gx": Opera GX is opera.exe too, in "Opera GX" next to "Opera". "esr": Firefox ESR installed beside Firefox.
+    private static readonly string[] Channels = ["beta", "dev", "canary", "sxs", "nightly", "developer", "gx", "esr"];
 
     /// <summary>"beta" for ...\Google\Chrome Beta\Application\chrome.exe, null for the stable channel.</summary>
     internal static string? Channel(string exePath)

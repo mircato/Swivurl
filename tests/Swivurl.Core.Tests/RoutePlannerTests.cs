@@ -141,4 +141,17 @@ public class RoutePlannerTests
         var rule = new FileRule { Name = "f", Extensions = extensions, AppPath = @"C:\reader.exe" };
         Assert.Equal(matches, FileRuleMatcher.Find(url, [rule]) is not null);
     }
+
+    [Theory]
+    [InlineData(@"\\server\share\page.html")]
+    [InlineData("file://server/share/page.html")]
+    public void Pages_on_a_network_share_are_not_opened(string link)
+    {
+        Assert.Null(RoutePlanner.LocalPage(link));
+        Assert.False(RoutePlanner.IsBrowsable(link));
+    }
+
+    [Fact]
+    public void Pages_on_this_pc_still_open() =>
+        Assert.Equal("file:///C:/docs/page.html", RoutePlanner.LocalPage(@"C:\docs\page.html"));
 }

@@ -30,10 +30,12 @@ public static partial class ShellLink
     private static void CreateInitialized(Guid clsid, Guid iid, string linkPath, string targetPath, string? arguments, string? description, string? iconPath)
     {
         Marshal.ThrowExceptionForHR(CoCreateInstance(clsid, 0, 1 /* CLSCTX_INPROC_SERVER */, iid, out nint unknown));
+        object? wrapper = null;
         try
         {
             var wrappers = new StrategyBasedComWrappers();
-            var link = (IShellLinkW)wrappers.GetOrCreateObjectForComInstance(unknown, CreateObjectFlags.UniqueInstance);
+            wrapper = wrappers.GetOrCreateObjectForComInstance(unknown, CreateObjectFlags.UniqueInstance);
+            var link = (IShellLinkW)wrapper;
             Marshal.ThrowExceptionForHR(link.SetPath(targetPath));
             Marshal.ThrowExceptionForHR(link.SetWorkingDirectory(Path.GetDirectoryName(targetPath)!));
             if (arguments is not null) Marshal.ThrowExceptionForHR(link.SetArguments(arguments));
@@ -46,6 +48,9 @@ public static partial class ShellLink
         }
         finally
         {
+            // Released now, while this thread is still in COM: left to the finalizer, the release would
+            // run on the GC's thread after Create has called CoUninitialize.
+            (wrapper as ComObject)?.FinalRelease();
             Marshal.Release(unknown);
         }
     }

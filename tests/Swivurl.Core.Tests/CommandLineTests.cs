@@ -124,4 +124,12 @@ public class ProtocolAssociationTests
         Assert.True(Swivurl.Core.Platform.ProtocolAssociation.HasHandler("https"));
         Assert.False(Swivurl.Core.Platform.ProtocolAssociation.HasHandler("swivurl-test-nothing-handles-this"));
     }
+
+    [Theory]
+    [InlineData("https://example.com/")]
+    [InlineData("http://example.com/")]
+    [InlineData("ms-its:c:/x.chm::/a.htm")]
+    [InlineData("mhtml:file://c:/x.mht")]
+    public void Web_links_and_help_viewer_schemes_are_never_handed_to_windows(string value) =>
+        Assert.Throws<ArgumentException>(() => LaunchCommandBuilder.ForExternal(value));
 }
