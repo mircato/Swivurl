@@ -40,6 +40,12 @@ public sealed class GeneralSettings
     /// <summary>Resolve bit.ly-style links before routing. Off by default because it contacts the network.</summary>
     public bool ExpandShortLinks { get; set; }
 
+    /// <summary>
+    /// Read the real link inside Google, Facebook and similar redirects (no network). On by default: it only
+    /// skips a hop. Safe Links keeps its check; only rules see the real link.
+    /// </summary>
+    public bool UnwrapRedirects { get; set; } = true;
+
     /// <summary>Look for a newer version once a day (only the release feed is contacted).</summary>
     public bool CheckForUpdates { get; set; } = true;
 

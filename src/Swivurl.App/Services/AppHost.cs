@@ -64,6 +64,11 @@ public sealed class AppHost(DispatcherQueue dispatcher)
 
         Log.Info($"App started; initial link: {(initial.Url is null ? "none" : "yes")}, command: {initial.Command ?? "none"}");
         Handle(initial);
+
+        // After the first picker (whose own icons load first), while nothing else is happening: the next
+        // picker then shows every browser's icon at once.
+        dispatcher.TryEnqueue(Microsoft.UI.Dispatching.DispatcherQueuePriority.Low,
+            () => IconCache.Warm(Settings.Browsers.Where(b => b.IsInstalled && !b.Hidden).Select(b => b.ExecutablePath)));
     }
 
     public void Handle(LaunchRequest request)
@@ -288,8 +293,9 @@ public sealed class AppHost(DispatcherQueue dispatcher)
     {
         new RouteExecutor(Settings, History).OpenInBrowser(browser, url, openPrivate, sourceApp);
 
+        // The site inside a Safe Links link, not Microsoft's scanner: that is what the user saw and chose for.
         if (remember)
-            RememberChoice(url, browser, openPrivate);
+            RememberChoice(Settings.General.UnwrapRedirects ? RedirectUnwrapper.Target(url) : url, browser, openPrivate);
 
         _picker!.Dismiss();
         if (!PresentNext())
@@ -466,7 +472,7 @@ public sealed class AppHost(DispatcherQueue dispatcher)
 
     public async Task<UpdateInfo?> CheckForUpdatesAsync(bool background = false, bool redraw = true)
     {
-        using var checker = new UpdateChecker(CurrentVersion);
+        using var checker = new UpdateChecker(CurrentVersion) { FeedCachePath = Path.Combine(AppPaths.LocalDir, "update-feed.json") };
         try
         {
             var found = await checker.CheckAsync(_shutdown.Token).ConfigureAwait(false);

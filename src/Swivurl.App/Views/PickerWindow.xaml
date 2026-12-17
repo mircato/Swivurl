@@ -52,6 +52,10 @@
                     <TextBlock x:Name="UrlText" FontSize="12" TextTrimming="CharacterEllipsis" MaxLines="1"
                                Foreground="{ThemeResource TextFillColorSecondaryBrush}" FlowDirection="LeftToRight"
                                IsTextSelectionEnabled="True" />
+                    <!-- What Swivurl did to the link on the way (tracking removed, redirect skipped); the tooltip
+                         holds the link as it arrived. -->
+                    <TextBlock x:Name="ChangesText" FontSize="11" TextTrimming="CharacterEllipsis" MaxLines="1"
+                               Foreground="{ThemeResource AccentTextFillColorPrimaryBrush}" Visibility="Collapsed" />
                 </StackPanel>
                 <Button x:Name="CopyButton" Grid.Column="2" Width="34" Height="34" Padding="0" VerticalAlignment="Center"
                         Background="Transparent" BorderThickness="0" Click="OnCopyClick">

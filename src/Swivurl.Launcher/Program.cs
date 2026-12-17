@@ -96,6 +96,7 @@ internal static partial class Program
         {
             Url = string.IsNullOrEmpty(plan.Url) ? null : plan.Url,
             OriginalUrl = original,
+            Changes = plan.Changes | (url != original ? LinkChanges.Expanded : LinkChanges.None),
             SourceApp = source,
             SuggestedBrowserId = plan.Browser == failed ? null : plan.Browser?.Id,
             SuggestedPrivate = plan.OpenPrivate,
@@ -160,6 +161,11 @@ internal static partial class Program
         {
             psi.ArgumentList.Add("--original");
             psi.ArgumentList.Add(request.OriginalUrl);
+        }
+        if (request.Changes != LinkChanges.None)
+        {
+            psi.ArgumentList.Add("--changes");
+            psi.ArgumentList.Add(((int)request.Changes).ToString(System.Globalization.CultureInfo.InvariantCulture));
         }
         if (request.SourceApp is not null)
         {

@@ -53,12 +53,38 @@ public sealed class UpdateChecker : IDisposable
         string feed = FeedUrl ?? throw new InvalidOperationException("No update feed is configured.");
         using var cts = CancellationTokenSource.CreateLinkedTokenSource(cancellationToken);
         cts.CancelAfter(TimeSpan.FromSeconds(30));
-        using var response = await _http.GetAsync(feed, cts.Token).ConfigureAwait(false);
+        // The last answer and its ETag: when nothing changed GitHub replies 304 with no body, which is
+        // quicker and does not count against the hourly limit for requests without an account.
+        var cached = ReadCache();
+        using var request = new HttpRequestMessage(HttpMethod.Get, feed);
+        if (cached is { ETag: { Length: > 0 } etag } && System.Net.Http.Headers.EntityTagHeaderValue.TryParse(etag, out var tag))
+            request.Headers.IfNoneMatch.Add(tag);
+        using var response = await _http.SendAsync(request, cts.Token).ConfigureAwait(false);
         if (response.StatusCode == System.Net.HttpStatusCode.NotFound)
             return null; // GitHub's answer while the repository has no release yet
-        response.EnsureSuccessStatusCode();
-        await using var body = await response.Content.ReadAsStreamAsync(cts.Token).ConfigureAwait(false);
-        var release = await JsonSerializer.DeserializeAsync(body, UpdateJsonContext.Default.GitHubRelease, cts.Token).ConfigureAwait(false);
+
+        string json;
+        if (response.StatusCode == System.Net.HttpStatusCode.NotModified && cached is not null)
+        {
+            json = cached.Body;
+        }
+        else
+        {
+            response.EnsureSuccessStatusCode();
+            json = await response.Content.ReadAsStringAsync(cts.Token).ConfigureAwait(false);
+            WriteCache(response.Headers.ETag?.ToString(), json);
+        }
+
+        GitHubRelease? release;
+        try
+        {
+            release = JsonSerializer.Deserialize(json, UpdateJsonContext.Default.GitHubRelease);
+        }
+        catch (JsonException) when (response.StatusCode == System.Net.HttpStatusCode.NotModified)
+        {
+            DeleteCache(); // a damaged saved answer: the next check asks for the whole feed again
+            throw;
+        }
         if (release is null)
             return null;
         // An ARM64 machine takes the x64 setup (it runs emulated) until a release ships an ARM64 one.
@@ -191,6 +217,54 @@ public sealed class UpdateChecker : IDisposable
         }
     }
 
+    /// <summary>
+    /// Where the last feed answer and its ETag are kept between checks; null keeps nothing (tests, and any
+    /// caller that does not set it).
+    /// </summary>
+    public string? FeedCachePath { get; init; }
+
+    private FeedCache? ReadCache()
+    {
+        if (FeedCachePath is null || !File.Exists(FeedCachePath))
+            return null;
+        try
+        {
+            var cache = JsonSerializer.Deserialize(File.ReadAllText(FeedCachePath), UpdateJsonContext.Default.FeedCache);
+            // Only for the same feed: a test feed's answer must never stand in for GitHub's.
+            return cache is { Body.Length: > 0 } && cache.Feed == FeedUrl ? cache : null;
+        }
+        catch (Exception ex) when (ex is IOException or UnauthorizedAccessException or JsonException)
+        {
+            return null;
+        }
+    }
+
+    private void WriteCache(string? etag, string body)
+    {
+        if (FeedCachePath is null)
+            return;
+        try
+        {
+            if (string.IsNullOrEmpty(etag))
+            {
+                DeleteCache();
+                return;
+            }
+            Directory.CreateDirectory(Path.GetDirectoryName(FeedCachePath)!);
+            AtomicFile.WriteAllText(FeedCachePath, JsonSerializer.Serialize(new FeedCache { Feed = FeedUrl, ETag = etag, Body = body }, UpdateJsonContext.Default.FeedCache));
+        }
+        catch (Exception ex) when (ex is IOException or UnauthorizedAccessException)
+        {
+            Log.Warn($"Could not keep the update feed: {ex.Message}");
+        }
+    }
+
+    private void DeleteCache()
+    {
+        try { if (FeedCachePath is not null) File.Delete(FeedCachePath); }
+        catch (Exception ex) when (ex is IOException or UnauthorizedAccessException) { }
+    }
+
     /// <summary>How long the download may go without receiving anything. Settable for tests.</summary>
     public TimeSpan StallTimeout { get; init; } = TimeSpan.FromSeconds(60);
 
@@ -218,6 +292,15 @@ public sealed class GitHubAsset
     public string? Digest { get; set; }
 }
 
+/// <summary>The last feed answer, kept so an unchanged feed can be answered with 304.</summary>
+public sealed class FeedCache
+{
+    public string? Feed { get; set; }
+    public string? ETag { get; set; }
+    public string Body { get; set; } = "";
+}
+
 [JsonSourceGenerationOptions(PropertyNamingPolicy = JsonKnownNamingPolicy.SnakeCaseLower)]
 [JsonSerializable(typeof(GitHubRelease))]
+[JsonSerializable(typeof(FeedCache))]
 internal sealed partial class UpdateJsonContext : JsonSerializerContext;

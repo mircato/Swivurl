@@ -91,6 +91,9 @@ internal static class RulesPage
             RouteStepKind.NoLink => T("No link given.", "لم يُكتب رابط."),
             RouteStepKind.LocalPage => T("A page on this PC; the picker asks.", "صفحة على هذا الجهاز؛ تسأل نافذة الاختيار."),
             RouteStepKind.Rewritten => T($"Changed by \"{name}\":", $"غيّرته القاعدة \"{name}\":"),
+            RouteStepKind.Unwrapped => T($"Redirect by {name} skipped; the real link:", $"تم تخطي تحويل {name}؛ الرابط الحقيقي:"),
+            RouteStepKind.ScannerKept => T($"Checked by {name}: it opens through the check, rules look at:",
+                                           $"يفحصه {name}: يُفتح عبر الفحص، والقواعد تنظر إلى:"),
             RouteStepKind.NotWeb => T("Not a web link; the picker asks.", "ليس رابط ويب؛ تسأل نافذة الاختيار."),
             RouteStepKind.TrackingRemoved => T("Tracking removed:", "أُزيل التتبع:"),
             RouteStepKind.FileRule => T($"File rule \"{name}\" opens it with:", $"قاعدة الملفات \"{name}\" تفتحه باستخدام:"),
@@ -105,7 +108,8 @@ internal static class RulesPage
         };
         var line = Ui.Text("• " + text, secondary: true, size: 12);
         line.TextWrapping = TextWrapping.Wrap;
-        if (step.Kind is not (RouteStepKind.Rewritten or RouteStepKind.TrackingRemoved or RouteStepKind.FileRule) || step.Detail is null)
+        if (step.Kind is not (RouteStepKind.Rewritten or RouteStepKind.TrackingRemoved or RouteStepKind.FileRule
+                or RouteStepKind.Unwrapped or RouteStepKind.ScannerKept) || step.Detail is null)
             return line;
         var detail = Ui.Ltr(step.Detail);
         detail.TextWrapping = TextWrapping.Wrap;

@@ -115,7 +115,9 @@ public sealed partial class PickerWindow : Window
             rows = 0;
         }
 
-        int heightDip = hasLink ? 40 + 86 + rows * 54 + 104 : 330;
+        // The line saying what changed in the link makes the link card one line taller.
+        int changesDip = hasLink && ChangesText.Visibility == Visibility.Visible ? 16 : 0;
+        int heightDip = hasLink ? 40 + 86 + changesDip + rows * 54 + 104 : 330;
         _listWantedDip = rows * 54;
         PlaceOnCursorMonitor(WidthDip, heightDip);
 
@@ -136,14 +138,27 @@ public sealed partial class PickerWindow : Window
         AppWindow.Hide();
     }
 
+    /// <summary>
+    /// The link to show and copy: the real one inside a Safe Links link (which still opens through the
+    /// check), else the link itself.
+    /// </summary>
+    private string ShownLink => _request.Url is null ? ""
+        : _settings.General.UnwrapRedirects ? RedirectUnwrapper.Target(_request.Url) : _request.Url;
+
     private void FillLink(LaunchRequest request)
     {
-        string url = request.Url!;
+        string url = ShownLink;
         HostText.Text = !Uri.TryCreate(url, UriKind.Absolute, out var uri) ? url
             : uri.IsFile ? Path.GetFileName(uri.LocalPath)
             : RememberedSites.HostOf(uri);
         UrlText.Text = url;
         ToolTipService.SetToolTip(UrlText, url);
+
+        string changes = Strings.LinkChangesText(request.Changes);
+        ChangesText.Text = changes;
+        ChangesText.Visibility = Vis(changes.Length > 0);
+        ToolTipService.SetToolTip(ChangesText, request.OriginalUrl is { } arrived && arrived != request.Url
+            ? Strings.ArrivedAs + "\n" + arrived : null);
 
         bool hasSource = !string.IsNullOrEmpty(request.SourceApp);
         SourceBadge.Visibility = Vis(hasSource);
@@ -288,7 +303,7 @@ public sealed partial class PickerWindow : Window
         if (_request.Url is null)
             return;
         var package = new DataPackage();
-        package.SetText(_request.Url);
+        package.SetText(ShownLink);
         try
         {
             Clipboard.SetContent(package);

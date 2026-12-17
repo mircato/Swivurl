@@ -72,6 +72,11 @@ internal static class StartupArgs
                 case "--open" when next is not null: request.Url = next; i++; break;
                 case "--original" when next is not null: request.OriginalUrl = next; i++; break;
                 case "--source" when next is not null: request.SourceApp = next; i++; break;
+                case "--changes" when next is not null:
+                    if (int.TryParse(next, System.Globalization.NumberStyles.None, System.Globalization.CultureInfo.InvariantCulture, out int changes))
+                        request.Changes = (Swivurl.Core.Routing.LinkChanges)changes;
+                    i++;
+                    break;
                 case "--suggest" when next is not null: request.SuggestedBrowserId = next; i++; break;
                 case "--private": request.SuggestedPrivate = true; break;
                 case "--settings":

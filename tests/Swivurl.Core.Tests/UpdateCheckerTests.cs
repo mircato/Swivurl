@@ -109,6 +109,73 @@ public class UpdateCheckerTests
     }
 
     [Fact]
+    public async Task An_unchanged_feed_is_answered_from_the_kept_copy()
+    {
+        const string json = """
+            {"tag_name":"v2.2.0","assets":[
+              {"name":"SwivurlSetup-2.2.0-x64.exe","browser_download_url":"https://github.com/o/r/releases/download/v2.2.0/SwivurlSetup-2.2.0-x64.exe","size":123,"digest":"sha256:aaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaa"},
+              {"name":"SwivurlSetup-2.2.0-arm64.exe","browser_download_url":"https://github.com/o/r/releases/download/v2.2.0/SwivurlSetup-2.2.0-arm64.exe","size":124,"digest":"sha256:bbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbb"}]}
+            """;
+        string dir = Path.Combine(Path.GetTempPath(), "swivurl-feed-" + Guid.NewGuid().ToString("N"));
+        string cache = Path.Combine(dir, "update-feed.json");
+        var asked = new List<string?>();
+        HttpResponseMessage Respond(HttpRequestMessage request)
+        {
+            string? sent = request.Headers.IfNoneMatch.FirstOrDefault()?.ToString();
+            asked.Add(sent);
+            if (sent == "\"v1\"")
+                return new HttpResponseMessage(HttpStatusCode.NotModified);
+            var ok = new HttpResponseMessage(HttpStatusCode.OK) { Content = new StringContent(json) };
+            ok.Headers.ETag = new System.Net.Http.Headers.EntityTagHeaderValue("\"v1\"");
+            return ok;
+        }
+
+        Environment.SetEnvironmentVariable(UpdateChecker.FeedVariable, "https://api.github.com/repos/o/r/releases/latest");
+        try
+        {
+            using var checker = new UpdateChecker(Current, new FakeHandler(Respond)) { FeedCachePath = cache };
+            var first = await checker.CheckAsync(TestContext.Current.CancellationToken);
+            var second = await checker.CheckAsync(TestContext.Current.CancellationToken);
+            Assert.Equal([null, "\"v1\""], asked);
+            Assert.NotNull(first);
+            Assert.NotNull(second);
+            Assert.Equal(first.Version, second.Version);
+            Assert.Equal(first.DownloadUrl, second.DownloadUrl);
+        }
+        finally
+        {
+            Environment.SetEnvironmentVariable(UpdateChecker.FeedVariable, null);
+            Directory.Delete(dir, recursive: true);
+        }
+    }
+
+    [Fact]
+    public async Task A_kept_copy_from_another_feed_is_not_used()
+    {
+        string dir = Path.Combine(Path.GetTempPath(), "swivurl-feed-" + Guid.NewGuid().ToString("N"));
+        Directory.CreateDirectory(dir);
+        string cache = Path.Combine(dir, "update-feed.json");
+        File.WriteAllText(cache, """{"feed":"https://other.example/latest","e_tag":"\"v1\"","body":"{}"}""");
+        string? sent = "unset";
+        Environment.SetEnvironmentVariable(UpdateChecker.FeedVariable, "https://api.github.com/repos/o/r/releases/latest");
+        try
+        {
+            using var checker = new UpdateChecker(Current, new FakeHandler(r =>
+            {
+                sent = r.Headers.IfNoneMatch.FirstOrDefault()?.ToString();
+                return new HttpResponseMessage(HttpStatusCode.NotFound);
+            })) { FeedCachePath = cache };
+            await checker.CheckAsync(TestContext.Current.CancellationToken);
+            Assert.Null(sent);
+        }
+        finally
+        {
+            Environment.SetEnvironmentVariable(UpdateChecker.FeedVariable, null);
+            Directory.Delete(dir, recursive: true);
+        }
+    }
+
+    [Fact]
     public async Task No_release_yet_means_up_to_date()
     {
         Environment.SetEnvironmentVariable(UpdateChecker.FeedVariable, "https://api.github.com/repos/o/r/releases/latest");

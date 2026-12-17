@@ -42,6 +42,13 @@ internal static class LinksPage
             "",
             Ui.Toggle(s.General.ExpandShortLinks, on => { s.General.ExpandShortLinks = on; w.Save(); })));
 
+        page.Children.Add(Ui.Card(
+            T("Skip redirect links", "تخطي روابط التحويل"),
+            T("Google, Facebook, YouTube and similar redirects open the real site directly, read from the link itself. Microsoft Safe Links keeps its check; your rules still see the real site.",
+              "روابط التحويل من Google وFacebook وYouTube وأمثالها تفتح الموقع الحقيقي مباشرة، ويُقرأ من الرابط نفسه. يبقى فحص Microsoft Safe Links كما هو، وترى قواعدك الموقع الحقيقي."),
+            "\uE8AB",
+            Ui.Toggle(s.General.UnwrapRedirects, on => { s.General.UnwrapRedirects = on; w.Save(); })));
+
         // ---- Rewrite rules ----
         page.Children.Add(Ui.Section(T("Rewrite links", "إعادة كتابة الروابط")));
         page.Children.Add(Ui.Text(T(

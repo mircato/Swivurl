@@ -3,6 +3,7 @@ using Microsoft.UI.Xaml.Controls;
 using Swivurl.App.Services;
 using Swivurl.Core.Ipc;
 using Swivurl.Core.Models;
+using Swivurl.Core.Routing;
 using Swivurl.Core.Platform;
 using Windows.ApplicationModel.DataTransfer;
 using static Swivurl.App.Services.Strings;
@@ -158,7 +159,8 @@ internal static class HistoryPage
         grid.Children.Add(time);
 
         // A local page has no host: its file name is the title, so the row does not show the link twice.
-        string host = !Uri.TryCreate(entry.Url, UriKind.Absolute, out var uri) ? entry.Url
+        // A Safe Links link is titled by the site inside it, not by Microsoft's scanner.
+        string host = !Uri.TryCreate(RedirectUnwrapper.Target(entry.Url), UriKind.Absolute, out var uri) ? entry.Url
             : uri.Host.Length > 0 ? uri.Host
             : uri.IsFile && Path.GetFileName(uri.LocalPath) is { Length: > 0 } file ? file
             : entry.Url;

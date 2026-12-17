@@ -71,7 +71,9 @@ Opens instantly on the screen you clicked on, lists your browsers **and their pr
 
 ### 🧹 Cleaner links
 Removes tracking parameters (`utm_*`, `fbclid`, `gclid` and many more) before the browser
-sees them. **Rewrite rules** turn one link into another (ready-made: Zoom and Teams meetings straight
+sees them, and skips Google, Facebook and YouTube redirect links (read from the link itself, no request).
+Inside Microsoft Safe Links your rules see the real site, while the link still opens through the check.
+The picker says what it changed. **Rewrite rules** turn one link into another (ready-made: Zoom and Teams meetings straight
 into their desktop apps, `reddit.com` as `old.reddit.com`), and short links
 (bit.ly, t.co…) can be expanded so rules match the real site.
 

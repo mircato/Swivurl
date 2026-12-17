@@ -103,6 +103,20 @@ public static partial class Strings
 
     internal static string Ltr(string s) => "\u200E" + s + "\u200E";
     public static string CopyLinkLabel => T("Copy link", "نسخ الرابط");
+
+    /// <summary>The picker's line under the link, e.g. "Redirect skipped · Tracking removed"; empty when nothing changed.</summary>
+    public static string LinkChangesText(Swivurl.Core.Routing.LinkChanges changes)
+    {
+        var parts = new List<string>();
+        if (changes.HasFlag(Swivurl.Core.Routing.LinkChanges.Expanded)) parts.Add(T("Short link expanded", "فُكّ الرابط المختصر"));
+        if (changes.HasFlag(Swivurl.Core.Routing.LinkChanges.Unwrapped)) parts.Add(T("Redirect skipped", "تم تخطي التحويل"));
+        if (changes.HasFlag(Swivurl.Core.Routing.LinkChanges.Scanned)) parts.Add(T("Opens through Safe Links", "يُفتح عبر Safe Links"));
+        if (changes.HasFlag(Swivurl.Core.Routing.LinkChanges.TrackingRemoved)) parts.Add(T("Tracking removed", "أُزيل التتبع"));
+        if (changes.HasFlag(Swivurl.Core.Routing.LinkChanges.Rewritten)) parts.Add(T("Rewritten by a rule", "غيّرته قاعدة"));
+        return string.Join("  ·  ", parts);
+    }
+
+    public static string ArrivedAs => T("The link as it arrived:", "الرابط كما وصل:");
     public static string CopyLink => T("Copy link (Ctrl+C)", $"نسخ الرابط ({Ltr("Ctrl+C")})");
     public static string PrivateUnknown(string browser) => T(
         $"Swivurl does not know how {browser} opens a private window. Add its switch in Settings → Browsers → {browser}.",
