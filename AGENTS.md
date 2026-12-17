@@ -85,12 +85,12 @@ P/Invoke string parameter becomes `""`; use a small C# file (`dotnet run --file 
 
 ## Current state (2026-12-17)
 
-- Released: v2.0.0 and v2.0.1.
-- `main` has 5 local commits **not pushed yet**, all fixes from two external audits (Codex and Gemini):
-  `10992af`, `351556e`, `ca4fdac`, `cb8c90d`, `b7dfd6a`. Every audit finding is either fixed or knowingly
-  left (below). 285 tests pass; the AOT build was checked by hand in a sandbox.
-- Next step the owner has to approve: push, then release **v2.0.2** (bump version, tag).
-- Knowingly not done:
+- Released: v2.0.0, v2.0.1 and **v2.0.2** (latest). Nothing is waiting to be pushed or released.
+- v2.0.2 carries the fixes from two external audits (Codex and Gemini). Every audit finding is either fixed
+  or knowingly left (below). 285 tests pass.
+- Tests that block threads (pipe, launcher) must not run many blocking senders on the thread pool: CI runners
+  have few cores and the pipe's own handlers starve. Give such senders their own threads (`LongRunning`).
+- Audit findings knowingly not done:
   - routing links inside the running app instead of the launcher;
   - chaining rewrite rules;
   - parsing each link once (micro-optimization);
