@@ -46,6 +46,8 @@ public sealed class ShortLinkExpander : IDisposable
     {
         if (!IsShortLink(url))
             return url;
+        if (YouTubeShort(url) is { } local)
+            return local; // known shape: no need to ask the network
 
         using var cts = CancellationTokenSource.CreateLinkedTokenSource(cancellationToken);
         cts.CancelAfter(timeout);
@@ -60,12 +62,33 @@ public sealed class ShortLinkExpander : IDisposable
                 current = next;
             }
         }
-        catch (Exception ex) when (ex is HttpRequestException or OperationCanceledException or IOException)
+        catch (Exception ex) when (ex is HttpRequestException or OperationCanceledException or IOException or UriFormatException)
         {
-            Log.Warn($"Could not expand short link ({(cts.IsCancellationRequested ? "timed out" : ex.Message)}); using it as is");
-            return current == url ? url : current;
+            Log.Warn($"Could not expand short link ({(cts.IsCancellationRequested ? "timed out" : ex.GetType().Name)}); using it as far as it got");
         }
-        return current;
+        return KeepFragment(url, current);
+    }
+
+    /// <summary>Like a browser, a redirect target without its own "#part" keeps the one the link had.</summary>
+    internal static string KeepFragment(string original, string expanded)
+    {
+        int hash = original.IndexOf('#');
+        if (hash < 0 || expanded == original || expanded.Contains('#'))
+            return expanded;
+        return expanded + original[hash..];
+    }
+
+    /// <summary>youtu.be/ID?t=10 → www.youtube.com/watch?v=ID&amp;t=10, without a request.</summary>
+    internal static string? YouTubeShort(string url)
+    {
+        if (!Uri.TryCreate(url, UriKind.Absolute, out var uri) ||
+            !(uri.Host.Equals("youtu.be", StringComparison.OrdinalIgnoreCase) || uri.Host.Equals("www.youtu.be", StringComparison.OrdinalIgnoreCase)))
+            return null;
+        string id = uri.AbsolutePath.Trim('/');
+        if (id.Length == 0 || id.Contains('/') || !id.All(c => char.IsAsciiLetterOrDigit(c) || c is '-' or '_'))
+            return null;
+        string query = uri.Query.TrimStart('?');
+        return $"https://www.youtube.com/watch?v={id}{(query.Length > 0 ? "&" + query : "")}{uri.Fragment}";
     }
 
     private async Task<string?> NextAsync(string url, CancellationToken token)
@@ -82,8 +105,11 @@ public sealed class ShortLinkExpander : IDisposable
         return null;
     }
 
-    private Task<HttpResponseMessage> SendAsync(HttpMethod method, string url, CancellationToken token) =>
-        _http.SendAsync(new HttpRequestMessage(method, url), HttpCompletionOption.ResponseHeadersRead, token);
+    private async Task<HttpResponseMessage> SendAsync(HttpMethod method, string url, CancellationToken token)
+    {
+        using var request = new HttpRequestMessage(method, url);
+        return await _http.SendAsync(request, HttpCompletionOption.ResponseHeadersRead, token).ConfigureAwait(false);
+    }
 
     /// <summary>Only http(s) targets are accepted: a shortener must not turn a click into file: or an app link.</summary>
     internal static string? RedirectTarget(HttpResponseMessage response, string requestUrl)

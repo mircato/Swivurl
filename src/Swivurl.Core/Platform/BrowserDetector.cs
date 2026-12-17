@@ -91,11 +91,33 @@ public static class BrowserDetector
         catch (Exception ex) when (ex is ArgumentException or NotSupportedException or PathTooLongException) { return null; }
     }
 
-    /// <summary>The same browser gets the same id on every machine, so synced or imported rules keep working.</summary>
+    /// <summary>
+    /// The same browser gets the same id on every machine, so synced or imported rules keep working.
+    /// Beta, Dev, Canary and Nightly share the stable channel's file name (chrome.exe, firefox.exe), so
+    /// their install folder adds the channel. The stable channel keeps the id earlier versions gave it.
+    /// </summary>
     internal static string StableId(string exePath)
     {
-        var bytes = System.Security.Cryptography.SHA256.HashData(System.Text.Encoding.UTF8.GetBytes(Path.GetFileName(exePath).ToLowerInvariant()));
+        string key = Path.GetFileName(exePath).ToLowerInvariant();
+        if (Channel(exePath) is { } channel)
+            key += "|" + channel;
+        var bytes = System.Security.Cryptography.SHA256.HashData(System.Text.Encoding.UTF8.GetBytes(key));
         return "b-" + Convert.ToHexStringLower(bytes, 0, 6);
+    }
+
+    private static readonly string[] Channels = ["beta", "dev", "canary", "sxs", "nightly", "developer"];
+
+    /// <summary>"beta" for ...\Google\Chrome Beta\Application\chrome.exe, null for the stable channel.</summary>
+    internal static string? Channel(string exePath)
+    {
+        string? dir = Path.GetDirectoryName(exePath);
+        if (dir is not null && Path.GetFileName(dir).Equals("Application", StringComparison.OrdinalIgnoreCase))
+            dir = Path.GetDirectoryName(dir);
+        string folder = dir is null ? "" : Path.GetFileName(dir);
+        foreach (var word in folder.Split([' ', '-', '_', '.'], StringSplitOptions.RemoveEmptyEntries))
+            if (Channels.Contains(word, StringComparer.OrdinalIgnoreCase))
+                return word.ToLowerInvariant() == "sxs" ? "canary" : word.ToLowerInvariant();
+        return null;
     }
 
     /// <summary>
@@ -123,6 +145,22 @@ public static class BrowserDetector
         {
             if (savedPaths.Contains(d.ExecutablePath))
                 continue;
+
+            // Same browser, new place (another machine, or installed per-user instead of for everyone): move
+            // the saved entry and its profiles there, so rules that point at it keep working.
+            if (saved.FirstOrDefault(s => s.Id == d.Id && !s.IsCustom && !s.IsInstalled && s.Profile is null) is { } moved)
+            {
+                string oldPath = moved.ExecutablePath;
+                foreach (var entry in saved.Where(s => s.ExecutablePath.Equals(oldPath, StringComparison.OrdinalIgnoreCase)))
+                {
+                    entry.ExecutablePath = d.ExecutablePath;
+                    entry.IsInstalled = true;
+                }
+                savedPaths.Add(d.ExecutablePath);
+                changed = true;
+                continue;
+            }
+
             if (saved.Any(s => s.Id == d.Id))
                 d.Id = Guid.NewGuid().ToString("N");
             saved.Add(d);

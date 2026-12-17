@@ -1,4 +1,3 @@
-using System.Diagnostics;
 using System.Runtime.InteropServices;
 using Swivurl.Core.Diagnostics;
 
@@ -7,33 +6,49 @@ namespace Swivurl.Core.Platform;
 /// <summary>
 /// Finds the app a link was clicked in. Must run in the process Windows started for the link
 /// (the launcher), because only that process has the clicking app as its parent.
+/// Uses limited-query process handles only: no scan of every process on the system (which is what
+/// Process.GetProcessById does), and it works when the clicking app runs as administrator.
 /// </summary>
-public static class SourceAppDetector
+public static partial class SourceAppDetector
 {
-    // Processes that only relay the click; the real source is then the foreground window.
-    private static readonly HashSet<string> Relays = new(StringComparer.OrdinalIgnoreCase)
+    // Parts of Windows that only relay the click; the real source is then the window in front.
+    private static readonly HashSet<string> ShellRelays = new(StringComparer.OrdinalIgnoreCase)
     {
         "explorer", "svchost", "openwith", "sihost", "runtimebroker", "shellexperiencehost",
-        "applicationframehost", "dllhost", "cmd", "powershell", "pwsh", "conhost", "windowsterminal",
-        "swivurl", "swivurl.app", "browserpicker",
+        "applicationframehost", "dllhost", "swivurl", "swivurl.app", "browserpicker",
     };
 
+    // Shells an app may start a link through ("cmd /c start ..."): the app is further up the chain.
+    private static readonly HashSet<string> CommandRelays = new(StringComparer.OrdinalIgnoreCase)
+    {
+        "cmd", "powershell", "pwsh", "conhost", "rundll32",
+    };
+
+    private const int MaxDepth = 4;
+
     /// <summary>True for processes that only pass a click along and are never a link's real source.</summary>
-    public static bool IsRelay(string processName) => Relays.Contains(processName);
+    public static bool IsRelay(string processName) => ShellRelays.Contains(processName) || CommandRelays.Contains(processName);
 
     /// <summary>Lower-case process name without ".exe", or null when unknown.</summary>
     public static string? Detect()
     {
         try
         {
-            using var self = Process.GetCurrentProcess();
-            if (TryGetParent(self) is { } parent)
+            int pid = Environment.ProcessId;
+            long childStart = CreationTime(pid) ?? long.MaxValue;
+            for (int depth = 0; depth < MaxDepth; depth++)
             {
-                using (parent)
-                {
-                    if (!Relays.Contains(parent.ProcessName))
-                        return parent.ProcessName.ToLowerInvariant();
-                }
+                if (ParentOf(pid) is not { } parent)
+                    break;
+                // Process IDs are reused: a "parent" that started after its child is an unrelated process.
+                if (CreationTime(parent) is not { } started || started > childStart || NameOf(parent) is not { } name)
+                    break;
+                if (ShellRelays.Contains(name))
+                    break;
+                if (!CommandRelays.Contains(name))
+                    return name;
+                pid = parent;
+                childStart = started;
             }
             return ForegroundProcessName();
         }
@@ -44,29 +59,51 @@ public static class SourceAppDetector
         }
     }
 
-    private static Process? TryGetParent(Process self)
+    private static int? ParentOf(int pid)
     {
-        int status = NativeMethods.NtQueryInformationProcess(self.Handle, 0, out var info,
-            Marshal.SizeOf<NativeMethods.PROCESS_BASIC_INFORMATION>(), out _);
-        if (status != 0)
+        nint handle = pid == Environment.ProcessId ? CurrentProcess : OpenProcess(ProcessQueryLimitedInformation, false, (uint)pid);
+        if (handle == 0)
             return null;
-
-        int parentId = (int)info.InheritedFromUniqueProcessId;
         try
         {
-            var parent = Process.GetProcessById(parentId);
-            // Process IDs are reused: a "parent" that started after us is an unrelated process.
-            if (parent.StartTime > self.StartTime)
-            {
-                parent.Dispose();
-                return null;
-            }
-            return parent;
+            int status = NativeMethods.NtQueryInformationProcess(handle, 0, out var info,
+                Marshal.SizeOf<NativeMethods.PROCESS_BASIC_INFORMATION>(), out _);
+            return status == 0 && info.InheritedFromUniqueProcessId != 0 ? (int)info.InheritedFromUniqueProcessId : null;
         }
-        catch (Exception ex) when (ex is ArgumentException or InvalidOperationException or System.ComponentModel.Win32Exception)
+        finally
         {
-            return null; // the parent already exited
+            if (handle != CurrentProcess) CloseHandle(handle);
         }
+    }
+
+    private static long? CreationTime(int pid)
+    {
+        nint handle = OpenProcess(ProcessQueryLimitedInformation, false, (uint)pid);
+        if (handle == 0)
+            return null;
+        try { return GetProcessTimes(handle, out long created, out _, out _, out _) ? created : null; }
+        finally { CloseHandle(handle); }
+    }
+
+    /// <summary>Lower-case file name without ".exe", like Process.ProcessName.</summary>
+    internal static string? NameOf(int pid)
+    {
+        nint handle = OpenProcess(ProcessQueryLimitedInformation, false, (uint)pid);
+        if (handle == 0)
+            return null;
+        try
+        {
+            Span<char> buffer = stackalloc char[1024];
+            int size = buffer.Length;
+            unsafe
+            {
+                fixed (char* p = buffer)
+                    if (!QueryFullProcessImageNameW(handle, 0, p, ref size))
+                        return null;
+            }
+            return Path.GetFileNameWithoutExtension(new string(buffer[..size])).ToLowerInvariant();
+        }
+        finally { CloseHandle(handle); }
     }
 
     private static string? ForegroundProcessName()
@@ -77,16 +114,38 @@ public static class SourceAppDetector
         NativeMethods.GetWindowThreadProcessId(hwnd, out uint pid);
         if (pid == 0 || pid == Environment.ProcessId)
             return null;
-        try
+        string? name = NameOf((int)pid);
+
+        // Store apps (Mail, WhatsApp from the Store) live inside a frame window owned by ApplicationFrameHost.
+        // The app's own window is a child of it, in the app's process.
+        if (name == "applicationframehost" && FindWindowExW(hwnd, 0, "Windows.UI.Core.CoreWindow", null) is var core && core != 0)
         {
-            using var p = Process.GetProcessById((int)pid);
-            return Relays.Contains(p.ProcessName) ? null : p.ProcessName.ToLowerInvariant();
+            NativeMethods.GetWindowThreadProcessId(core, out uint appPid);
+            name = appPid == 0 ? null : NameOf((int)appPid);
         }
-        catch (ArgumentException)
-        {
-            return null;
-        }
+        return name is null || IsRelay(name) ? null : name;
     }
+
+    private const uint ProcessQueryLimitedInformation = 0x1000;
+    private static readonly nint CurrentProcess = -1;
+
+    [LibraryImport("kernel32.dll", SetLastError = true)]
+    private static partial nint OpenProcess(uint access, [MarshalAs(UnmanagedType.Bool)] bool inherit, uint pid);
+
+    [LibraryImport("kernel32.dll")]
+    [return: MarshalAs(UnmanagedType.Bool)]
+    private static partial bool CloseHandle(nint handle);
+
+    [LibraryImport("kernel32.dll", SetLastError = true)]
+    [return: MarshalAs(UnmanagedType.Bool)]
+    private static partial bool GetProcessTimes(nint process, out long creation, out long exit, out long kernel, out long user);
+
+    [LibraryImport("kernel32.dll", SetLastError = true, StringMarshalling = StringMarshalling.Utf16)]
+    [return: MarshalAs(UnmanagedType.Bool)]
+    private static unsafe partial bool QueryFullProcessImageNameW(nint process, int flags, char* name, ref int size);
+
+    [LibraryImport("user32.dll", StringMarshalling = StringMarshalling.Utf16)]
+    private static partial nint FindWindowExW(nint parent, nint after, string? className, string? title);
 
     public static string FriendlyName(string processName) => processName.ToLowerInvariant() switch
     {

@@ -16,30 +16,47 @@ public static class RuleConditions
         if (rule.SourceApps.Count > 0 && !SourceMatches(rule.SourceApps, context.SourceApp))
             return false;
 
-        if (!DayMatches(rule.Days, context.Now.DayOfWeek, context.WeekendDays))
+        var now = TimeOnly.FromDateTime(context.Now);
+        if (!TimeMatches(rule.StartTime, rule.EndTime, now))
             return false;
 
-        return TimeMatches(rule.StartTime, rule.EndTime, TimeOnly.FromDateTime(context.Now));
+        // The after-midnight part of a 22:00–06:00 window belongs to the day it started: Friday night's
+        // window on workdays still runs until Saturday 06:00, and Sunday night's does not start on Monday.
+        var day = IsAfterMidnightPart(rule.StartTime, rule.EndTime, now) ? context.Now.AddDays(-1).DayOfWeek : context.Now.DayOfWeek;
+        return DayMatches(rule.Days, day, context.WeekendDays);
     }
+
+    private static bool IsAfterMidnightPart(string? start, string? end, TimeOnly now) =>
+        TryParseTime(start, out var s) && TryParseTime(end, out var e) && s > e && now < e;
 
     /// <summary>A rule with no URL pattern and no source apps would swallow every link; the UI warns about it.</summary>
     public static bool MatchesEverything(Rule rule) =>
         string.IsNullOrWhiteSpace(rule.UrlPattern) && rule.SourceApps.Count == 0 &&
-        rule.Days == DayFilter.Any && rule.StartTime is null && rule.EndTime is null;
+        rule.Days == DayFilter.Any && !TryParseTime(rule.StartTime, out _) && !TryParseTime(rule.EndTime, out _);
 
     private static bool SourceMatches(List<string> apps, string? source)
     {
-        if (string.IsNullOrEmpty(source))
+        if (string.IsNullOrWhiteSpace(source))
             return false;
+        source = AppName(source);
         foreach (var app in apps)
         {
-            string name = app.Trim();
-            if (name.EndsWith(".exe", StringComparison.OrdinalIgnoreCase))
-                name = name[..^4];
+            if (string.IsNullOrWhiteSpace(app))
+                continue;
+            string name = AppName(app);
             if (name == "*" || name.Equals(source, StringComparison.OrdinalIgnoreCase))
                 return true;
         }
         return false;
+    }
+
+    /// <summary>"Slack.exe", "C:\...\slack.exe" and "slack" are the same app.</summary>
+    public static string AppName(string app)
+    {
+        string name = app.Trim().Trim('"');
+        if (name.Contains('\\') || name.Contains('/'))
+            name = Path.GetFileName(name);
+        return name.EndsWith(".exe", StringComparison.OrdinalIgnoreCase) ? name[..^4] : name;
     }
 
     private static bool DayMatches(DayFilter filter, DayOfWeek day, IReadOnlyCollection<DayOfWeek> weekend) => filter switch
@@ -51,8 +68,8 @@ public static class RuleConditions
 
     internal static bool TimeMatches(string? start, string? end, TimeOnly now)
     {
-        bool hasStart = TryParse(start, out var s);
-        bool hasEnd = TryParse(end, out var e);
+        bool hasStart = TryParseTime(start, out var s);
+        bool hasEnd = TryParseTime(end, out var e);
 
         if (!hasStart && !hasEnd)
             return true;
@@ -61,10 +78,14 @@ public static class RuleConditions
         if (!hasStart && hasEnd)
             return now < e;
 
+        // The same start and end mean the whole day, not never.
+        if (s == e)
+            return true;
         // 22:00 to 06:00 wraps past midnight.
-        return s <= e ? now >= s && now < e : now >= s || now < e;
+        return s < e ? now >= s && now < e : now >= s || now < e;
     }
 
-    private static bool TryParse(string? value, out TimeOnly time) =>
+    /// <summary>"HH:mm" or "H:mm", as rules are written by hand or by older versions.</summary>
+    public static bool TryParseTime(string? value, out TimeOnly time) =>
         TimeOnly.TryParseExact(value?.Trim(), ["HH:mm", "H:mm"], CultureInfo.InvariantCulture, DateTimeStyles.None, out time);
 }

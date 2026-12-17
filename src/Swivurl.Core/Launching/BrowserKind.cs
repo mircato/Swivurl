@@ -13,7 +13,7 @@ public static class BrowserKind
         ["brave"] = (BrowserFamily.Chromium, "--incognito"),
         ["vivaldi"] = (BrowserFamily.Chromium, "--incognito"),
         ["opera"] = (BrowserFamily.Chromium, "--private"),
-        ["launcher"] = (BrowserFamily.Chromium, "--private"), // Opera's stub
+
         ["arc"] = (BrowserFamily.Chromium, "--incognito"),
         ["thorium"] = (BrowserFamily.Chromium, "--incognito"),
         ["yandex"] = (BrowserFamily.Chromium, "--incognito"),
@@ -26,9 +26,25 @@ public static class BrowserKind
     };
 
     public static BrowserFamily FamilyOf(string executablePath) =>
-        Known.TryGetValue(Path.GetFileNameWithoutExtension(executablePath), out var k) ? k.Family : BrowserFamily.Unknown;
+        Lookup(executablePath) is { } k ? k.Family : BrowserFamily.Unknown;
 
     /// <summary>Unknown browsers get the Chromium switch, the most common engine.</summary>
     public static string DefaultPrivateArgument(string executablePath) =>
-        Known.TryGetValue(Path.GetFileNameWithoutExtension(executablePath), out var k) ? k.PrivateArg : "--incognito";
+        Lookup(executablePath) is { } k ? k.PrivateArg : "--incognito";
+
+    /// <summary>
+    /// Generic file names are recognized by their folder only: Opera starts from "launcher.exe" and Yandex
+    /// from "browser.exe", names plenty of other programs use too.
+    /// </summary>
+    private static (BrowserFamily Family, string PrivateArg)? Lookup(string executablePath)
+    {
+        string name = Path.GetFileNameWithoutExtension(executablePath);
+        if (Known.TryGetValue(name, out var k))
+            return k;
+        if (name.Equals("launcher", StringComparison.OrdinalIgnoreCase) && executablePath.Contains("Opera", StringComparison.OrdinalIgnoreCase))
+            return (BrowserFamily.Chromium, "--private");
+        if (name.Equals("browser", StringComparison.OrdinalIgnoreCase) && executablePath.Contains("Yandex", StringComparison.OrdinalIgnoreCase))
+            return (BrowserFamily.Chromium, "--incognito");
+        return null;
+    }
 }

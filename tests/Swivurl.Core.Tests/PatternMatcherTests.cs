@@ -27,6 +27,44 @@ public class PatternMatcherTests
     public void Wildcard_targets_host_without_slash_and_url_with_slash(string url, string pattern, bool expected) =>
         Assert.Equal(expected, PatternMatcher.IsMatch(url, pattern, PatternKind.Auto));
 
+    [Theory]
+    [InlineData("https://example.com/work", "example.com/work", true)]
+    [InlineData("https://example.com/work/", "example.com/work", true)]
+    [InlineData("https://example.com/work/a?b=1", "example.com/work", true)]
+    [InlineData("https://example.com/workshop", "example.com/work", false)]
+    [InlineData("https://example.com/work-old", "example.com/work", false)]
+    [InlineData("https://example.com/work", "example.com/work/", true)]
+    [InlineData("https://example.com/caf%C3%A9/menu", "example.com/café", true)] // written as people read it
+    public void Auto_paths_match_whole_segments(string url, string pattern, bool expected) =>
+        Assert.Equal(expected, PatternMatcher.IsMatch(url, pattern, PatternKind.Auto));
+
+    [Theory]
+    [InlineData("http://localhost:3000/app", "localhost:3000", true)]
+    [InlineData("http://localhost:4000/app", "localhost:3000", false)]
+    [InlineData("https://example.org:444/path/x", "https://example.org:444/path", true)]
+    [InlineData("https://example.org/path", "example.org:443", true)]   // the default port counts
+    [InlineData("http://example.org/path", "https://example.org/path", false)] // a written scheme counts too
+    public void Auto_respects_ports_and_schemes(string url, string pattern, bool expected) =>
+        Assert.Equal(expected, PatternMatcher.IsMatch(url, pattern, PatternKind.Auto));
+
+    [Theory]
+    [InlineData("https://example.com/page?id=1", "example.com/page?id=1", true)]
+    [InlineData("https://example.com/page?id=1&x=2", "example.com/page?id=1", true)]
+    [InlineData("https://example.com/page?id=2", "example.com/page?id=1", false)]
+    [InlineData("https://example.com/pagex?id=1", "example.com/page?id=1", false)]
+    public void Auto_question_mark_is_a_query_not_a_wildcard(string url, string pattern, bool expected) =>
+        Assert.Equal(expected, PatternMatcher.IsMatch(url, pattern, PatternKind.Auto));
+
+    [Theory]
+    [InlineData("https://a.example.com/doc", "*.example.com/*", true)]
+    [InlineData("https://unrelated.org/dir/a.example.com/doc", "*.example.com/*", false)]
+    [InlineData("https://example.org/a?q=x.example.com/doc", "*.example.com/*", false)]
+    [InlineData("https://sub.github.com/repo", "https://*.github.com/*", true)]
+    [InlineData("http://sub.github.com/repo", "https://*.github.com/*", false)]
+    [InlineData("http://localhost:3000/x", "localhost:*/*", true)]
+    public void Wildcards_match_host_and_path_separately(string url, string pattern, bool expected) =>
+        Assert.Equal(expected, PatternMatcher.IsMatch(url, pattern, PatternKind.Auto));
+
     [Fact]
     public void Regex_matches_whole_url_case_insensitively() =>
         Assert.True(PatternMatcher.IsMatch("https://JIRA.corp.com/browse/X-1", @"jira\..*/browse/", PatternKind.Regex));

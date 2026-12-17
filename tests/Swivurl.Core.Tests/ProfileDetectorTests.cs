@@ -22,6 +22,8 @@ public sealed class ProfileDetectorTests : IDisposable
         string data = Path.Combine(Local, product, "User Data");
         Directory.CreateDirectory(data);
         File.WriteAllText(Path.Combine(data, "Local State"), localStateJson);
+        foreach (var profile in new[] { "Default", "Profile 1", "Profile 2" })
+            Directory.CreateDirectory(Path.Combine(data, profile)); // the browser keeps a folder per profile
         return exePath;
     }
 
@@ -51,10 +53,45 @@ public sealed class ProfileDetectorTests : IDisposable
     [Fact]
     public void Reads_firefox_profiles_ini()
     {
-        Directory.CreateDirectory(Path.Combine(Roaming, @"Mozilla\Firefox"));
+        Directory.CreateDirectory(Path.Combine(Roaming, @"Mozilla\Firefox\Profiles\x.work"));
+        Directory.CreateDirectory(Path.Combine(Roaming, @"Mozilla\Firefox\Profiles\y"));
         File.WriteAllText(Path.Combine(Roaming, @"Mozilla\Firefox\profiles.ini"),
             "[Profile1]\nName=work\nPath=Profiles/x.work\n\n[Profile0]\nName=default-release\nPath=Profiles/y\n[General]\nVersion=2\n");
         Assert.Equal(["work", "default-release"], Detector.Detect(@"C:\Program Files\Mozilla Firefox\firefox.exe").Select(p => p.Directory));
+    }
+
+    [Fact]
+    public void Guest_system_and_deleted_chromium_profiles_are_left_out()
+    {
+        string exe = InstallChromium("Brave", "brave.exe", """
+            { "profile": { "info_cache": {
+                "Default": { "name": "Me" }, "Guest Profile": { "name": "Guest" },
+                "System Profile": { "name": "System" }, "Profile 9": { "name": "Deleted" } } } }
+            """);
+        Assert.Equal(["Default"], Detector.Detect(exe).Select(p => p.Directory));
+    }
+
+    [Fact]
+    public void Firefox_leftover_default_profile_and_missing_folders_are_left_out()
+    {
+        string dir = Path.Combine(Roaming, @"Mozilla\Firefox");
+        Directory.CreateDirectory(Path.Combine(dir, @"Profiles\a.default"));
+        Directory.CreateDirectory(Path.Combine(dir, @"Profiles\b.default-release"));
+        File.WriteAllText(Path.Combine(dir, "profiles.ini"),
+            "[Profile0]\nName=default\nIsRelative=1\nPath=Profiles/a.default\nDefault=1\n\n" +
+            "[Profile1]\nName=default-release\nIsRelative=1\nPath=Profiles/b.default-release\n\n" +
+            "[Profile2]\nName=gone\nIsRelative=1\nPath=Profiles/c.gone\n\n" +
+            "[Install308046B0AF4A39CB]\nDefault=Profiles/b.default-release\n");
+        Assert.Equal(["default-release"], Detector.Detect(@"C:\Program Files\Mozilla Firefox\firefox.exe").Select(p => p.Directory));
+    }
+
+    [Fact]
+    public void Profile_entries_copy_the_browsers_extra_arguments()
+    {
+        string exe = InstallChromium(@"Google\Chrome", "chrome.exe", TwoProfiles);
+        var browsers = new List<BrowserEntry> { new() { Id = "c", Name = "Chrome", ExecutablePath = exe, ExtraArguments = "--disable-gpu" } };
+        Detector.AddProfileEntries(browsers);
+        Assert.All(browsers, b => Assert.Equal("--disable-gpu", b.ExtraArguments));
     }
 
     [Fact]

@@ -72,6 +72,32 @@ public sealed class LauncherEndToEndTests : IDisposable
     }
 
     [Fact]
+    public async Task A_link_started_through_cmd_is_credited_to_the_app_behind_it()
+    {
+        var received = new TaskCompletionSource<LaunchRequest>();
+        using var cts = new CancellationTokenSource();
+        string pipe = PipeChannel.PipeNameFor(_data);
+        _ = Task.Run(() => PipeChannel.ServeAsync(r => received.TrySetResult(r), cts.Token, pipe), TestContext.Current.CancellationToken);
+        await Task.Delay(200, TestContext.Current.CancellationToken);
+        SaveSettings(_ => { });
+
+        // Like an app that opens links with "cmd /c start": cmd is skipped, this test process is the source.
+        var psi = new ProcessStartInfo("cmd.exe") { UseShellExecute = false, CreateNoWindow = true };
+        psi.ArgumentList.Add("/d");
+        psi.ArgumentList.Add("/c");
+        psi.ArgumentList.Add(FindBuilt("src/Swivurl.Launcher", "Swivurl.exe"));
+        psi.ArgumentList.Add("https://via-cmd.example/");
+        psi.Environment[AppPaths.DataDirOverrideVariable] = _data;
+        psi.Environment["SWIVURL_NO_DIALOGS"] = "1";
+        using (var p = Process.Start(psi)!)
+            Assert.True(p.WaitForExit(15_000));
+
+        var request = await received.Task.WaitAsync(TimeSpan.FromSeconds(5), TestContext.Current.CancellationToken);
+        Assert.Equal("swivurl.core.tests", request.SourceApp);
+        await cts.CancelAsync();
+    }
+
+    [Fact]
     public void A_rule_browser_that_fails_falls_back_to_another_browser()
     {
         SaveSettings(s =>

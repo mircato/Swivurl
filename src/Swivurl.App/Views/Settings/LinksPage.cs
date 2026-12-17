@@ -52,9 +52,13 @@ internal static class LinksPage
         foreach (var template in UrlRewriter.Templates())
         {
             var item = new MenuFlyoutItem { Text = template.Name };
+            string name = template.Name;
             item.Click += (_, _) =>
             {
-                s.RewriteRules.Add(template);
+                // A fresh copy each time, switched on: choosing a template means wanting it.
+                var rule = UrlRewriter.Templates().First(t => t.Name == name);
+                rule.Enabled = true;
+                s.RewriteRules.Add(rule);
                 w.Save();
                 w.Refresh();
             };

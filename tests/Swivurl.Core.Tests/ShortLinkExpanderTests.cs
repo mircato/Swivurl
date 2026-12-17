@@ -104,4 +104,31 @@ public class ShortLinkExpanderTests
             return new HttpResponseMessage(HttpStatusCode.OK);
         }
     }
+
+    [Theory]
+    [InlineData("https://youtu.be/dQw4w9WgXcQ?si=abc&t=42", "https://www.youtube.com/watch?v=dQw4w9WgXcQ&si=abc&t=42")]
+    [InlineData("https://youtu.be/dQw4w9WgXcQ", "https://www.youtube.com/watch?v=dQw4w9WgXcQ")]
+    public async Task YouTube_short_links_are_expanded_without_the_network(string link, string expected)
+    {
+        var handler = new FakeHandler(_ => throw new InvalidOperationException("no network expected"));
+        using var expander = new ShortLinkExpander(handler);
+        Assert.Equal(expected, await expander.ExpandAsync(link, Timeout, TestContext.Current.CancellationToken));
+        Assert.Empty(handler.Requests);
+    }
+
+    [Fact]
+    public async Task The_fragment_of_the_short_link_is_kept()
+    {
+        var handler = new FakeHandler(_ => Redirect("https://example.org/doc"));
+        using var expander = new ShortLinkExpander(handler);
+        Assert.Equal("https://example.org/doc#part2", await expander.ExpandAsync("https://bit.ly/doc#part2", Timeout, TestContext.Current.CancellationToken));
+    }
+
+    [Fact]
+    public async Task A_target_with_its_own_fragment_keeps_that_one()
+    {
+        var handler = new FakeHandler(_ => Redirect("https://example.org/doc#theirs"));
+        using var expander = new ShortLinkExpander(handler);
+        Assert.Equal("https://example.org/doc#theirs", await expander.ExpandAsync("https://bit.ly/doc#mine", Timeout, TestContext.Current.CancellationToken));
+    }
 }

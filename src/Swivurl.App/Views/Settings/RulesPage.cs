@@ -99,14 +99,35 @@ internal static class RulesPage
         var app = AppPicker.Single(w, T("From app (optional)", "من تطبيق (اختياري)"));
         var result = Ui.Column(4);
 
-        void Run()
+        int runs = 0;
+        async void Run()
         {
+            int run = ++runs;
             result.Children.Clear();
             if (string.IsNullOrWhiteSpace(url.Text))
                 return;
             var settings = w.Settings;
-            string? source = string.IsNullOrWhiteSpace(app.Text) ? null : app.Text.Trim();
-            var plan = RoutePlanner.Plan(url.Text.Trim(), RouteContext.Create(source, settings.General.WeekendDays), settings);
+            string? source = string.IsNullOrWhiteSpace(app.Text) ? null : RuleConditions.AppName(app.Text);
+            string link = url.Text.Trim();
+
+            // The same steps as a real click: a short link is expanded first, so rules see the real site.
+            string? expandedFrom = null;
+            if (settings.General.ExpandShortLinks && ShortLinkExpander.IsShortLink(link))
+            {
+                result.Children.Add(new TextBlock { Text = T("Expanding the short link…", "جارٍ فك الرابط المختصر…"), Style = Ui.Style("SwSecondaryText") });
+                using var expander = new ShortLinkExpander();
+                string expanded = await expander.ExpandAsync(link, TimeSpan.FromSeconds(2));
+                if (run != runs)
+                    return; // a newer test started meanwhile
+                result.Children.Clear();
+                if (expanded != link)
+                {
+                    expandedFrom = link;
+                    link = expanded;
+                }
+            }
+
+            var plan = RoutePlanner.Plan(link, RouteContext.Create(source, settings.General.WeekendDays), settings);
 
             string outcome = plan.Action switch
             {
@@ -119,6 +140,8 @@ internal static class RulesPage
             if (plan.Rule is not null)
                 outcome += T($" — rule \"{RuleTitle(plan.Rule)}\"", $" — القاعدة \"{RuleTitle(plan.Rule)}\"");
             result.Children.Add(new TextBlock { Text = outcome, FontWeight = Microsoft.UI.Text.FontWeights.SemiBold, TextWrapping = TextWrapping.Wrap });
+            if (expandedFrom is not null)
+                result.Children.Add(Ui.Ltr("• " + T("Short link expanded: ", "تم فك الرابط المختصر: ") + link));
             if (plan.Url != url.Text.Trim())
                 result.Children.Add(Ui.Ltr(plan.Url));
             foreach (var line in plan.Trace ?? [])
@@ -184,11 +207,20 @@ internal static class RulesPage
         days.Items.Add(T("Weekend", "العطلة"));
         days.SelectedIndex = (int)rule.Days;
 
-        bool hasTime = rule.StartTime is not null && rule.EndTime is not null;
+        // A rule may have only a start ("from 18:00") or only an end, written by hand or imported. The editor
+        // shows both; unless the user touches them, the rule keeps exactly what it had.
+        var oldStart = ParseTime(rule.StartTime);
+        var oldEnd = ParseTime(rule.EndTime);
+        bool hasTime = oldStart is not null || oldEnd is not null;
+        bool timeTouched = false;
         var timeCheck = new CheckBox { Content = T("Only between", "فقط بين"), IsChecked = hasTime };
-        var start = new TimePicker { ClockIdentifier = "24HourClock", SelectedTime = ParseTime(rule.StartTime) ?? new TimeSpan(9, 0, 0), IsEnabled = hasTime };
-        var end = new TimePicker { ClockIdentifier = "24HourClock", SelectedTime = ParseTime(rule.EndTime) ?? new TimeSpan(17, 0, 0), IsEnabled = hasTime };
-        timeCheck.Click += (_, _) => start.IsEnabled = end.IsEnabled = timeCheck.IsChecked == true;
+        var start = new TimePicker { ClockIdentifier = "24HourClock", SelectedTime = oldStart ?? new TimeSpan(0, 0, 0), IsEnabled = hasTime };
+        var end = new TimePicker { ClockIdentifier = "24HourClock", SelectedTime = oldEnd ?? (oldStart is null ? new TimeSpan(17, 0, 0) : new TimeSpan(0, 0, 0)), IsEnabled = hasTime };
+        if (!hasTime)
+            start.SelectedTime = new TimeSpan(9, 0, 0);
+        timeCheck.Click += (_, _) => { timeTouched = true; start.IsEnabled = end.IsEnabled = timeCheck.IsChecked == true; };
+        start.SelectedTimeChanged += (_, _) => timeTouched = true;
+        end.SelectedTimeChanged += (_, _) => timeTouched = true;
         var time = Ui.Column(6, timeCheck, Ui.Row(start, new TextBlock { Text = "–", VerticalAlignment = VerticalAlignment.Center }, end));
 
         var browsers = s.Browsers.ToList();
@@ -203,9 +235,18 @@ internal static class RulesPage
             Ui.Column(6, browser, openPrivate));
         form.MinWidth = 440;
 
+        var catchAll = new TextBlock
+        {
+            Text = T("With no link and no apps, this rule catches every link and the rules below it never run.",
+                     "بدون رابط أو تطبيقات، ستلتقط هذه القاعدة كل الروابط ولن تعمل القواعد التي تحتها."),
+            FontSize = 12, TextWrapping = TextWrapping.Wrap, Style = Ui.Style("SwCautionText"), Visibility = Visibility.Collapsed,
+        };
+        form.Children.Insert(form.Children.IndexOf(patternError) + 1, catchAll);
+
         var dialog = w.Dialog(T("Rule", "قاعدة"), form, Strings.Save);
         void Validate()
         {
+            catchAll.Visibility = string.IsNullOrWhiteSpace(pattern.Text) && chosenApps().Count == 0 ? Visibility.Visible : Visibility.Collapsed;
             string? error = PatternMatcher.Validate(string.IsNullOrWhiteSpace(pattern.Text) ? null : pattern.Text.Trim(), (PatternKind)Math.Max(0, kind.SelectedIndex));
             patternError.Text = error ?? "";
             patternError.Visibility = error is null ? Visibility.Collapsed : Visibility.Visible;
@@ -225,14 +266,17 @@ internal static class RulesPage
         rule.PatternKind = (PatternKind)kind.SelectedIndex;
         rule.SourceApps = chosenApps();
         rule.Days = (DayFilter)days.SelectedIndex;
-        bool timed = timeCheck.IsChecked == true && start.SelectedTime is not null && end.SelectedTime is not null;
-        rule.StartTime = timed ? start.SelectedTime!.Value.ToString(@"hh\:mm") : null;
-        rule.EndTime = timed ? end.SelectedTime!.Value.ToString(@"hh\:mm") : null;
+        if (timeTouched)
+        {
+            bool timed = timeCheck.IsChecked == true && start.SelectedTime is not null && end.SelectedTime is not null;
+            rule.StartTime = timed ? start.SelectedTime!.Value.ToString(@"hh\:mm") : null;
+            rule.EndTime = timed ? end.SelectedTime!.Value.ToString(@"hh\:mm") : null;
+        }
         rule.TargetBrowserId = browsers[browser.SelectedIndex].Id;
         rule.OpenPrivate = openPrivate.IsChecked == true;
         return true;
     }
 
     private static TimeSpan? ParseTime(string? value) =>
-        TimeSpan.TryParseExact(value, @"hh\:mm", null, out var t) ? t : null;
+        RuleConditions.TryParseTime(value, out var t) ? t.ToTimeSpan() : null;
 }

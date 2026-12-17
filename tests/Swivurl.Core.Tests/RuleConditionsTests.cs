@@ -24,6 +24,36 @@ public class RuleConditionsTests
         Assert.False(RuleConditions.Matches(rule, "https://jira.com/x", At("slack", Sunday10)));
     }
 
+    [Theory]
+    [InlineData("Slack.exe")]
+    [InlineData("slack")]
+    [InlineData(@"C:\Users\me\AppData\Local\slack\slack.exe")]
+    public void App_names_match_with_or_without_exe_and_path(string source)
+    {
+        var rule = new Rule { SourceApps = ["slack.exe"] };
+        Assert.True(RuleConditions.Matches(rule, "https://a.com", At(source, Monday10)));
+    }
+
+    [Fact]
+    public void After_midnight_part_of_a_night_window_counts_for_the_day_it_started()
+    {
+        var rule = new Rule { Days = DayFilter.Workdays, StartTime = "22:00", EndTime = "06:00" };
+        var saturday3am = new DateTime(2026, 12, 12, 3, 0, 0); // Friday night's window, Friday-Saturday weekend
+        var monday3am = new DateTime(2026, 12, 7, 3, 0, 0);    // Sunday night's window
+        var weekend = new[] { DayOfWeek.Friday, DayOfWeek.Saturday };
+        Assert.False(RuleConditions.Matches(rule, "https://a.com", At(null, saturday3am, weekend)));
+        Assert.True(RuleConditions.Matches(rule, "https://a.com", At(null, monday3am, weekend)));
+        Assert.True(RuleConditions.Matches(rule, "https://a.com", At(null, monday3am.AddHours(20), weekend))); // Monday 23:00
+    }
+
+    [Fact]
+    public void Same_start_and_end_means_all_day() =>
+        Assert.True(RuleConditions.Matches(new Rule { StartTime = "09:00", EndTime = "09:00" }, "https://a.com", At(null, Monday10.AddHours(5))));
+
+    [Fact]
+    public void Matches_everything_ignores_unreadable_times() =>
+        Assert.True(RuleConditions.MatchesEverything(new Rule { StartTime = "nonsense" }));
+
     [Fact]
     public void Disabled_rule_never_matches() =>
         Assert.False(RuleConditions.Matches(new Rule { Enabled = false }, "https://a.com", At(null, Monday10)));

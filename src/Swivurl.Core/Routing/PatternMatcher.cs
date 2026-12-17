@@ -11,11 +11,14 @@ public static class PatternMatcher
 
     /// <summary>
     /// Auto mode, the default:
-    ///   "github.com"          the host github.com or any subdomain (gist.github.com), nothing else.
-    ///   "github.com/myorg"    that host, and a path starting with /myorg.
-    ///   "*.google.com"        wildcard against the host when the pattern has no "/".
-    ///   "*github.com/org/*"   wildcard against the whole URL when the pattern has a "/".
-    /// Unlike the old substring fallback, "github.com" no longer matches "evil.com/?q=github.com".
+    ///   "github.com"            the host github.com or any subdomain (gist.github.com), nothing else.
+    ///   "github.com/myorg"      that host, and the path /myorg or below it (/myorg/repo, not /myorganization).
+    ///   "github.com/a?tab=x"    that host and path, and a query starting with tab=x.
+    ///   "localhost:3000"        that host on that port only.
+    ///   "*.google.com"          wildcard against the host.
+    ///   "*github.com/org/*"     wildcard against the host, then against the path; "*" never crosses from one
+    ///                           to the other, so "*.example.com/*" cannot match "other.org/x/a.example.com/".
+    /// In Auto mode "?" is the start of a query, not a wildcard. "github.com" never matches "evil.com/?q=github.com".
     /// </summary>
     public static bool IsMatch(string url, string? pattern, PatternKind kind)
     {
@@ -27,8 +30,8 @@ public static class PatternMatcher
         return kind switch
         {
             PatternKind.Regex => RegexMatch(url, pattern),
-            PatternKind.Wildcard => WildcardMatch(url, pattern),
-            _ => AutoMatch(url, pattern),
+            PatternKind.Wildcard => WildcardMatch(url, pattern, questionIsWildcard: true),
+            _ => pattern.Contains('*') ? WildcardMatch(url, pattern, questionIsWildcard: false) : AutoMatch(url, pattern),
         };
     }
 
@@ -50,30 +53,82 @@ public static class PatternMatcher
         }
     }
 
+    /// <summary>A pattern split like a link: optional scheme, host, optional port, and the rest (path and query).</summary>
+    private readonly record struct Parts(string? Scheme, string Host, int? Port, string Rest);
+
+    private static Parts Split(string pattern)
+    {
+        string? scheme = null;
+        int idx = pattern.IndexOf("://", StringComparison.Ordinal);
+        if (idx > 0)
+        {
+            scheme = pattern[..idx];
+            pattern = pattern[(idx + 3)..];
+        }
+
+        int end = pattern.IndexOfAny(['/', '?', '#']);
+        string authority = end < 0 ? pattern : pattern[..end];
+        string rest = end < 0 ? "" : pattern[end..];
+        int hash = rest.IndexOf('#');
+        if (hash >= 0)
+            rest = rest[..hash];
+
+        int? port = null;
+        int colon = authority.LastIndexOf(':');
+        if (colon > 0 && int.TryParse(authority[(colon + 1)..], out int p))
+        {
+            port = p;
+            authority = authority[..colon];
+        }
+        return new Parts(scheme, authority, port, rest);
+    }
+
     private static bool AutoMatch(string url, string pattern)
     {
-        if (pattern.Contains('*') || pattern.Contains('?'))
-            return WildcardMatch(url, pattern);
-
         if (!Uri.TryCreate(url, UriKind.Absolute, out var uri))
             return false;
 
         // Users paste full URLs into the box too: "https://www.github.com/org" works like "github.com/org".
-        string p = StripScheme(pattern);
-        int slash = p.IndexOf('/');
-        string hostPart = slash < 0 ? p : p[..slash];
-        string pathPart = slash < 0 ? "" : p[slash..];
+        var parts = Split(pattern);
+        string host = parts.Host;
+        if (host.StartsWith("www.", StringComparison.OrdinalIgnoreCase))
+            host = host[4..];
 
-        if (hostPart.StartsWith("www.", StringComparison.OrdinalIgnoreCase))
-            hostPart = hostPart[4..];
-
-        if (!HostMatches(uri.IdnHost, hostPart) && !HostMatches(uri.Host, hostPart))
+        if (!HostMatches(uri.IdnHost, host) && !HostMatches(uri.Host, host))
+            return false;
+        if (parts.Port is { } port && uri.Port != port)
+            return false;
+        if (parts.Scheme is { } scheme && !scheme.Equals(uri.Scheme, StringComparison.OrdinalIgnoreCase))
             return false;
 
-        if (pathPart.Length == 0 || pathPart == "/")
-            return true;
+        string rest = parts.Rest;
+        int q = rest.IndexOf('?');
+        string path = Unescape(q < 0 ? rest : rest[..q]).TrimEnd('/');
+        string query = q < 0 ? "" : rest[(q + 1)..];
 
-        return uri.PathAndQuery.StartsWith(pathPart, StringComparison.OrdinalIgnoreCase);
+        if (path.Length > 0)
+        {
+            string actual = Unescape(uri.AbsolutePath);
+            bool under = actual.Equals(path, StringComparison.OrdinalIgnoreCase) ||
+                         actual.StartsWith(path + "/", StringComparison.OrdinalIgnoreCase);
+            if (!under)
+                return false;
+        }
+
+        if (query.Length > 0)
+        {
+            string actualQuery = uri.Query.TrimStart('?');
+            if (!actualQuery.StartsWith(query, StringComparison.OrdinalIgnoreCase) &&
+                !Unescape(actualQuery).StartsWith(Unescape(query), StringComparison.OrdinalIgnoreCase))
+                return false;
+        }
+        return true;
+    }
+
+    private static string Unescape(string s)
+    {
+        try { return Uri.UnescapeDataString(s); }
+        catch (UriFormatException) { return s; }
     }
 
     private static bool HostMatches(string host, string domain) =>
@@ -81,18 +136,61 @@ public static class PatternMatcher
         (host.Equals(domain, StringComparison.OrdinalIgnoreCase) ||
          host.EndsWith("." + domain, StringComparison.OrdinalIgnoreCase));
 
-    private static bool WildcardMatch(string url, string pattern)
+    /// <summary>
+    /// Without "/" the pattern is matched against the host. With one, the part before the first "/" is matched
+    /// against the host (and port, if it has one) and the rest against the path and query, each on its own.
+    /// </summary>
+    private static bool WildcardMatch(string url, string pattern, bool questionIsWildcard)
     {
-        string target = url;
-        if (!pattern.Contains('/') && Uri.TryCreate(url, UriKind.Absolute, out var uri))
-            target = uri.Host;
+        if (!Uri.TryCreate(url, UriKind.Absolute, out var uri))
+            return RegexMatch(url, Glob(pattern, questionIsWildcard)); // not a URL (mailto:...): match it whole
 
-        string regex = "^" + Regex.Escape(pattern).Replace(@"\*", ".*").Replace(@"\?", ".") + "$";
-        return RegexMatch(target, regex);
+        string p = pattern;
+        int schemeEnd = p.IndexOf("://", StringComparison.Ordinal);
+        if (schemeEnd > 0)
+        {
+            if (!RegexMatch(uri.Scheme, Glob(p[..schemeEnd], questionIsWildcard)))
+                return false;
+            p = p[(schemeEnd + 3)..];
+        }
+
+        int slash = p.IndexOf('/');
+        string hostGlob = slash < 0 ? p : p[..slash];
+        string pathGlob = slash < 0 ? "" : p[slash..];
+
+        string hostGlobNoPort = hostGlob;
+        bool hasPort = false;
+        int colon = hostGlob.LastIndexOf(':');
+        if (colon > 0 && colon < hostGlob.Length - 1 && hostGlob[(colon + 1)..].All(c => char.IsAsciiDigit(c) || c == '*'))
+        {
+            hasPort = true;
+            hostGlobNoPort = hostGlob[..colon];
+        }
+
+        string hostRegex = Glob(hasPort ? hostGlob : hostGlobNoPort, questionIsWildcard);
+        bool hostOk = RegexMatch(hasPort ? $"{uri.Host}:{uri.Port}" : uri.Host, hostRegex) ||
+                      RegexMatch(hasPort ? $"{uri.IdnHost}:{uri.Port}" : uri.IdnHost, hostRegex);
+        if (!hostOk)
+            return false;
+        if (pathGlob.Length == 0)
+            return true;
+
+        string pathRegex = Glob(pathGlob, questionIsWildcard);
+        return RegexMatch(uri.PathAndQuery, pathRegex) || RegexMatch(Unescape(uri.PathAndQuery), pathRegex);
+    }
+
+    private static string Glob(string pattern, bool questionIsWildcard)
+    {
+        string escaped = Regex.Escape(pattern).Replace(@"\*", ".*");
+        if (questionIsWildcard)
+            escaped = escaped.Replace(@"\?", ".");
+        return "^" + escaped + "$";
     }
 
     private static bool RegexMatch(string input, string pattern)
     {
+        if (Cache.Count > 512)
+            Cache.Clear(); // edited and deleted rules leave entries behind in the resident app
         var regex = Cache.GetOrAdd(pattern, static p =>
         {
             try { return new Regex(p, RegexOptions.IgnoreCase | RegexOptions.CultureInvariant, RegexTimeout); }
@@ -104,11 +202,5 @@ public static class PatternMatcher
 
         try { return regex.IsMatch(input); }
         catch (RegexMatchTimeoutException) { return false; }
-    }
-
-    private static string StripScheme(string pattern)
-    {
-        int idx = pattern.IndexOf("://", StringComparison.Ordinal);
-        return idx >= 0 ? pattern[(idx + 3)..] : pattern;
     }
 }

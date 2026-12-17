@@ -67,6 +67,9 @@ public sealed class ProfileDetector(string localAppData, string roamingAppData, 
 
             foreach (var p in cache.EnumerateObject())
             {
+                // Guest and System profiles are Chrome's own; a profile deleted in the browser may linger here.
+                if (p.Name is "Guest Profile" or "System Profile" || !Directory.Exists(Path.Combine(dataDir!, p.Name)))
+                    continue;
                 string? name = Str(p.Value, "name");
                 string? account = Str(p.Value, "user_name");
                 string? gaia = Str(p.Value, "gaia_name");
@@ -99,13 +102,42 @@ public sealed class ProfileDetector(string localAppData, string roamingAppData, 
 
         try
         {
-            // profiles.ini: [Profile0] Name=default-release Path=Profiles/abc.default-release
-            return [.. File.ReadAllLines(ini)
-                .Where(l => l.StartsWith("Name=", StringComparison.OrdinalIgnoreCase))
-                .Select(l => l[5..].Trim())
-                .Where(n => n.Length > 0)
+            // profiles.ini: [Profile0] Name=default-release IsRelative=1 Path=Profiles/abc.default-release
+            var profiles = new List<(string Name, string? Path, bool Relative)>();
+            (string? Name, string? Path, bool Relative) current = default;
+            void Flush()
+            {
+                if (!string.IsNullOrWhiteSpace(current.Name))
+                    profiles.Add((current.Name!.Trim(), current.Path, current.Relative));
+                current = default;
+            }
+            bool inProfile = false;
+            foreach (var raw in File.ReadAllLines(ini))
+            {
+                string line = raw.Trim();
+                if (line.StartsWith('['))
+                {
+                    if (inProfile) Flush();
+                    inProfile = line.StartsWith("[Profile", StringComparison.OrdinalIgnoreCase);
+                    continue;
+                }
+                if (!inProfile) continue;
+                if (line.StartsWith("Name=", StringComparison.OrdinalIgnoreCase)) current.Name = line[5..];
+                else if (line.StartsWith("Path=", StringComparison.OrdinalIgnoreCase)) current.Path = line[5..].Trim();
+                else if (line.StartsWith("IsRelative=", StringComparison.OrdinalIgnoreCase)) current.Relative = line[11..].Trim() == "1";
+            }
+            if (inProfile) Flush();
+
+            string iniDir = Path.GetDirectoryName(ini)!;
+            var names = profiles
+                .Where(p => p.Path is null || Directory.Exists(p.Relative || !Path.IsPathRooted(p.Path) ? Path.Combine(iniDir, p.Path.Replace('/', '\\')) : p.Path))
+                .Select(p => p.Name)
                 .Distinct(StringComparer.OrdinalIgnoreCase)
-                .Select(n => new BrowserProfile(n, n, null))];
+                .ToList();
+            // Since Firefox 67 a new install uses "default-release"; the empty "default" next to it is a leftover.
+            if (names.Contains("default-release", StringComparer.OrdinalIgnoreCase))
+                names.RemoveAll(n => n.Equals("default", StringComparison.OrdinalIgnoreCase));
+            return [.. names.Select(n => new BrowserProfile(n, n, null))];
         }
         catch (Exception ex) when (ex is IOException or UnauthorizedAccessException)
         {
@@ -130,7 +162,7 @@ public sealed class ProfileDetector(string localAppData, string roamingAppData, 
             int insertAt = browsers.IndexOf(plain) + 1;
             foreach (var p in profiles)
             {
-                if (browsers.Any(b => b.Profile == p.Directory && b.ExecutablePath.Equals(plain.ExecutablePath, StringComparison.OrdinalIgnoreCase)))
+                if (browsers.Any(b => string.Equals(b.Profile, p.Directory, StringComparison.OrdinalIgnoreCase) && b.ExecutablePath.Equals(plain.ExecutablePath, StringComparison.OrdinalIgnoreCase)))
                     continue;
                 browsers.Insert(insertAt++, new BrowserEntry
                 {
@@ -138,6 +170,7 @@ public sealed class ProfileDetector(string localAppData, string roamingAppData, 
                     ExecutablePath = plain.ExecutablePath,
                     Profile = p.Directory,
                     PrivateArgument = plain.PrivateArgument,
+                    ExtraArguments = plain.ExtraArguments,
                 });
                 added++;
             }
