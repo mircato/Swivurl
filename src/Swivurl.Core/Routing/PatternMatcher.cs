@@ -90,10 +90,10 @@ public static class PatternMatcher
 
         // Users paste full URLs into the box too: "https://www.github.com/org" works like "github.com/org".
         var parts = Split(pattern);
-        string host = WithoutWww(parts.Host);
+        string host = WithoutWww(parts.Host.TrimEnd('.'));
 
-        if (!HostMatches(uri.IdnHost, host) && !HostMatches(uri.Host, host) &&
-            !(AsciiHost(host) is { } ascii && HostMatches(uri.IdnHost, ascii)))
+        if (!HostMatches(Bare(uri.IdnHost), host) && !HostMatches(Bare(uri.Host), host) &&
+            !(AsciiHost(host) is { } ascii && HostMatches(Bare(uri.IdnHost), ascii)))
             return false;
         if (parts.Port is { } port && uri.Port != port)
             return false;
@@ -126,15 +126,28 @@ public static class PatternMatcher
 
     /// <summary>
     /// "مثال.مصر" as its xn-- form, so a rule written in letters also matches a link written in xn-- form.
-    /// Null when the host is plain ASCII already or not a valid name. Keeps a leading "*.".
+    /// Null when the host is plain ASCII already. Converted label by label, so wildcard labels stay as they
+    /// are ("مثال.*.مصر"). A label that mixes "*" with letters ("*مثال") stays as written: its xn-- form is
+    /// not made of the parts of the label, so it can only match links written in letters.
     /// </summary>
     private static string? AsciiHost(string host)
     {
         if (host.All(char.IsAscii))
             return null;
-        string prefix = host.StartsWith("*.", StringComparison.Ordinal) ? "*." : "";
-        return Uri.TryCreate("http://" + host[prefix.Length..] + "/", UriKind.Absolute, out var u) ? prefix + u.IdnHost : null;
+        var labels = host.Split('.');
+        for (int i = 0; i < labels.Length; i++)
+        {
+            if (labels[i].All(char.IsAscii) || labels[i].Contains('*'))
+                continue;
+            if (!Uri.TryCreate("http://" + labels[i] + ".invalid/", UriKind.Absolute, out var u))
+                return null;
+            labels[i] = u.IdnHost[..u.IdnHost.IndexOf('.')];
+        }
+        return string.Join('.', labels);
     }
+
+    /// <summary>"github.com." (a fully qualified name, valid in links) is the same site as "github.com".</summary>
+    private static string Bare(string host) => host.TrimEnd('.');
 
     private static string Unescape(string s)
     {
@@ -172,9 +185,11 @@ public static class PatternMatcher
             p = p[(schemeEnd + 3)..];
         }
 
-        int slash = p.IndexOf('/');
+        // In Auto mode "?" starts the query, so "example.com?tab=*" is a host and a query, as without "*".
+        int slash = questionIsWildcard ? p.IndexOf('/') : p.IndexOfAny(['/', '?']);
         string hostGlob = slash < 0 ? p : p[..slash];
-        string pathGlob = slash < 0 ? "" : p[slash..];
+        string pathGlob = slash < 0 ? "" : p[slash] == '?' ? "/*" + p[slash..] : p[slash..];
+        hostGlob = hostGlob.TrimEnd('.');
 
         string hostGlobNoPort = hostGlob;
         bool hasPort = false;
@@ -186,11 +201,12 @@ public static class PatternMatcher
         }
 
         string hostRegex = Glob(hasPort ? hostGlob : hostGlobNoPort, questionIsWildcard);
-        bool hostOk = RegexMatch(hasPort ? $"{uri.Host}:{uri.Port}" : uri.Host, hostRegex) ||
-                      RegexMatch(hasPort ? $"{uri.IdnHost}:{uri.Port}" : uri.IdnHost, hostRegex);
+        string uriHost = Bare(uri.Host), idnHost = Bare(uri.IdnHost);
+        bool hostOk = RegexMatch(hasPort ? $"{uriHost}:{uri.Port}" : uriHost, hostRegex) ||
+                      RegexMatch(hasPort ? $"{idnHost}:{uri.Port}" : idnHost, hostRegex);
         // "*.مثال.مصر" against a link written in xn-- form.
         if (!hostOk && AsciiHost(hostGlobNoPort) is { } asciiGlob)
-            hostOk = RegexMatch(hasPort ? $"{uri.IdnHost}:{uri.Port}" : uri.IdnHost,
+            hostOk = RegexMatch(hasPort ? $"{idnHost}:{uri.Port}" : idnHost,
                                 Glob(hasPort ? asciiGlob + hostGlob[colon..] : asciiGlob, questionIsWildcard));
         if (!hostOk)
             return false;

@@ -8,6 +8,12 @@
     <InvariantGlobalization>true</InvariantGlobalization>
     <UseSystemResourceKeys>true</UseSystemResourceKeys>
     <OptimizationPreference>Size</OptimizationPreference>
+    <!-- Runtime features Swivurl never uses, left out of the Native AOT build as in the launcher: smaller files. -->
+    <EventSourceSupport>false</EventSourceSupport>
+    <HttpActivityPropagationSupport>false</HttpActivityPropagationSupport>
+    <MetricsSupport>false</MetricsSupport>
+    <DebuggerSupport>false</DebuggerSupport>
+    <MetadataUpdaterSupport>false</MetadataUpdaterSupport>
     <ApplicationIcon>..\Swivurl.Launcher\Swivurl.ico</ApplicationIcon>
     <ApplicationManifest>setup.manifest</ApplicationManifest>
   </PropertyGroup>

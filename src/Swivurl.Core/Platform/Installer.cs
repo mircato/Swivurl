@@ -114,7 +114,16 @@ public sealed class Installer(string installDir, string startMenuDir, RegistryKe
         // Deleting in place would remove the files that are not locked and leave a broken install.
         string old = installDir.TrimEnd('\\') + ".old";
         if (Directory.Exists(old))
-            DeleteWithRetry(old);
+        {
+            try { DeleteWithRetry(old); }
+            catch
+            {
+                // A copy left from an earlier update is still in use: the install stops here, and the
+                // unpacked files must not stay behind (tens of MB) until the next attempt.
+                Directory.Delete(staging, recursive: true);
+                throw;
+            }
+        }
         bool hadOld = Directory.Exists(installDir);
         if (hadOld)
         {

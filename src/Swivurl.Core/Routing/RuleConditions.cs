@@ -32,7 +32,15 @@ public static class RuleConditions
     /// <summary>A rule with no URL pattern and no source apps would swallow every link; the UI warns about it.</summary>
     public static bool MatchesEverything(Rule rule) =>
         string.IsNullOrWhiteSpace(rule.UrlPattern) && rule.SourceApps.Count == 0 &&
-        rule.Days == DayFilter.Any && !TryParseTime(rule.StartTime, out _) && !TryParseTime(rule.EndTime, out _);
+        rule.Days == DayFilter.Any && !LimitsTime(rule.StartTime, rule.EndTime);
+
+    /// <summary>False with no hours, and with the same start and end, which <see cref="TimeMatches"/> reads as the whole day.</summary>
+    public static bool LimitsTime(string? start, string? end)
+    {
+        bool hasStart = TryParseTime(start, out var s);
+        bool hasEnd = TryParseTime(end, out var e);
+        return (hasStart || hasEnd) && !(hasStart && hasEnd && s == e);
+    }
 
     private static bool SourceMatches(List<string> apps, string? source)
     {

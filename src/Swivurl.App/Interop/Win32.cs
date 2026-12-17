@@ -16,6 +16,14 @@ internal static unsafe partial class Win32
     [LibraryImport("user32.dll")]
     public static partial uint GetDpiForWindow(nint hwnd);
 
+    // Not in the Windows headers, but what Explorer and other Win32 apps use for dark menus: by ordinal.
+    // Modes: 0 default, 1 allow dark, 2 force dark, 3 force light.
+    [LibraryImport("uxtheme.dll", EntryPoint = "#135")]
+    public static partial int SetPreferredAppMode(int mode);
+
+    [LibraryImport("uxtheme.dll", EntryPoint = "#136")]
+    public static partial void FlushMenuThemes();
+
     [LibraryImport("user32.dll")]
     public static partial short GetKeyState(int virtualKey);
 

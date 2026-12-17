@@ -36,7 +36,7 @@ internal static class AboutPage
             T("Uninstall Swivurl", "إلغاء تثبيت Swivurl"),
             T("Removes the program, its shortcuts and its registration as a browser. Your settings are kept, in case you reinstall.",
               "يحذف البرنامج واختصاراته وتسجيله كمتصفح. تبقى إعداداتك في حال أعدت التثبيت."),
-            "",
+            "\uE74D", // Delete
             Ui.Button(T("Uninstall", "إلغاء التثبيت"), () =>
             {
                 // The launcher does the real uninstall (the same one as Windows Settings → Installed apps),

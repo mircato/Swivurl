@@ -251,4 +251,16 @@ public sealed class StorageTests : IDisposable
         Assert.Equal(1, kept);
         Assert.Equal(["https://new2/", "https://new1/", "https://old2/"], store.Read().Select(e => e.Url));
     }
+
+    [Theory]
+    [InlineData(0, 10)]
+    [InlineData(-5, 10)]
+    [InlineData(999999, 5000)]
+    [InlineData(300, 300)]
+    public void A_hand_written_history_size_is_kept_in_the_range_the_settings_allow(int written, int expected)
+    {
+        string path = Path.Combine(_dir, "s.json");
+        File.WriteAllText(path, $$"""{ "schemaVersion": 1, "history": { "maxEntries": {{written}} } }""");
+        Assert.Equal(expected, new SettingsStore(path).Load().History.MaxEntries);
+    }
 }

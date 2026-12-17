@@ -17,12 +17,7 @@ public static class WindowAppearance
     public static void Apply(Window window, Grid root, AppearanceSettings appearance, Func<AppearanceSettings>? current = null)
     {
         Track(window, root, current ?? (() => appearance));
-        bool dark = appearance.Theme switch
-        {
-            ThemeMode.Dark => true,
-            ThemeMode.Light => false,
-            _ => SystemIsDark(),
-        };
+        bool dark = IsDark(appearance);
         // "Same as Windows" is set explicitly too: the app's own idea of the system theme is read once at
         // start, so switching Windows between light and dark left open windows half in the old theme.
         root.RequestedTheme = dark ? ElementTheme.Dark : ElementTheme.Light;
@@ -57,6 +52,14 @@ public static class WindowAppearance
     /// <summary>Open windows only: each is removed when it closes, so a closed window's tree is not kept alive.</summary>
     private static readonly List<(Window Window, Grid Root, Func<AppearanceSettings> Appearance)> Open = [];
     private static bool s_listening;
+
+    /// <summary>The theme the user chose, with "same as Windows" resolved now.</summary>
+    public static bool IsDark(AppearanceSettings appearance) => appearance.Theme switch
+    {
+        ThemeMode.Dark => true,
+        ThemeMode.Light => false,
+        _ => SystemIsDark(),
+    };
 
     private static bool SystemIsDark()
     {

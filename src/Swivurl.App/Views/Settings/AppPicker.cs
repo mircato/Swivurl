@@ -97,7 +97,7 @@ internal static class AppPicker
     {
         var details = new List<string> { app.Name };
         if (app.Running) details.Add(T("open now", "مفتوح الآن"));
-        if (app.Links > 0) details.Add(app.Links == 1 ? T("1 link", "رابط واحد") : T($"{app.Links} links", $"{app.Links} روابط"));
+        if (app.Links > 0) details.Add(Strings.Links(app.Links));
 
         var text = Ui.Column(0,
             new TextBlock { Text = app.DisplayName, TextTrimming = TextTrimming.CharacterEllipsis },

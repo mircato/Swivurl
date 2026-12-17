@@ -12,6 +12,34 @@ public static partial class Strings
     private static bool _arabic;
 
     public static bool IsRightToLeft => _arabic;
+
+    /// <summary>"1 browser", "3 browsers".</summary>
+    public static string En(int n, string one, string many) => n == 1 ? $"1 {one}" : $"{n} {many}";
+
+    /// <summary>
+    /// A count in Arabic, which has more forms than English: "رابط واحد", "رابطان", "3 روابط", "11 رابطًا",
+    /// "100 رابط". The form follows the last two digits.
+    /// </summary>
+    /// <param name="one">The whole phrase for one ("رابط واحد").</param>
+    /// <param name="two">The whole phrase for two ("رابطان").</param>
+    /// <param name="few">After 3 to 10 ("روابط").</param>
+    /// <param name="many">After 11 to 99 ("رابطًا").</param>
+    /// <param name="single">After 0, 100, 101, 102 ... ("رابط").</param>
+    public static string Ar(int n, string one, string two, string few, string many, string single)
+    {
+        if (n == 1) return one;
+        if (n == 2) return two;
+        int rest = n % 100;
+        string word = rest is >= 3 and <= 10 ? few : rest >= 11 ? many : single;
+        return $"{n} {word}";
+    }
+
+    public static string Links(int n) => T(En(n, "link", "links"), Ar(n, "رابط واحد", "رابطان", "روابط", "رابطًا", "رابط"));
+    // genitive: after a word like "استيراد", where two is "قاعدتين", not "قاعدتان".
+    public static string Rules(int n, bool genitive = false) =>
+        T(En(n, "rule", "rules"), Ar(n, "قاعدة واحدة", genitive ? "قاعدتين" : "قاعدتان", "قواعد", "قاعدةً", "قاعدة"));
+    public static string Browsers(int n, bool genitive = false) =>
+        T(En(n, "browser", "browsers"), Ar(n, "متصفح واحد", genitive ? "متصفحين" : "متصفحان", "متصفحات", "متصفحًا", "متصفح"));
     public static FlowDirection Flow => _arabic ? FlowDirection.RightToLeft : FlowDirection.LeftToRight;
 
     /// <param name="language">"system", "en" or "ar".</param>
@@ -62,7 +90,9 @@ public static partial class Strings
     public static string FromApp(string app) => T($"from {app}", $"من {app}");
     public static string SavedAfterAll => T("Your changes are saved now.", "تم حفظ التغييرات الآن.");
     public static string SaveFailed => T("Your changes could not be saved yet; Swivurl keeps trying. Is the settings file open in another program?", "لم تُحفظ التغييرات بعد، وسيواصل Swivurl المحاولة. هل ملف الإعدادات مفتوح في برنامج آخر؟");
-    public static string LinksWaiting(int n) => n == 1 ? T("1 more link waiting", "رابط آخر في الانتظار") : T($"{n} more links waiting", $"{n} روابط أخرى في الانتظار");
+    public static string LinksWaiting(int n) => T(
+        n == 1 ? "1 more link waiting" : $"{n} more links waiting",
+        Ar(n, "رابط آخر في الانتظار", "رابطان آخران في الانتظار", "روابط أخرى في الانتظار", "رابطًا آخر في الانتظار", "رابط آخر في الانتظار"));
     public static string PrivateWindow => T("Private window", "نافذة خاصة");
     public static string OpenPrivateTooltip => T("Open in a private window (Shift)", "فتح في نافذة خاصة (Shift)");
     public static string RememberFor(string host) => T($"Always open {host} in the chosen browser", $"افتح {Ltr(host)} دائمًا في المتصفح الذي تختاره");
@@ -72,7 +102,8 @@ public static partial class Strings
                                    $"{Ltr("1–9")} للفتح  ·  {Ltr("Shift")} لنافذة خاصة  ·  {Ltr("Esc")} للإغلاق");
 
     internal static string Ltr(string s) => "\u200E" + s + "\u200E";
-    public static string CopyLink => T("Copy link (Ctrl+C)", "نسخ الرابط (Ctrl+C)");
+    public static string CopyLinkLabel => T("Copy link", "نسخ الرابط");
+    public static string CopyLink => T("Copy link (Ctrl+C)", $"نسخ الرابط ({Ltr("Ctrl+C")})");
     public static string PrivateUnknown(string browser) => T(
         $"Swivurl does not know how {browser} opens a private window. Add its switch in Settings → Browsers → {browser}.",
         $"لا يعرف Swivurl كيف يفتح {browser} نافذة خاصة. أضف المعامل من الإعدادات ← المتصفحات ← {browser}.");

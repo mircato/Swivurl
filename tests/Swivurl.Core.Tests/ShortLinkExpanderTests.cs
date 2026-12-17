@@ -153,4 +153,12 @@ public class ShortLinkExpanderTests
         Assert.Equal("https://t.co/next", ShortLinkExpander.MetaRefreshTarget("<meta http-equiv=refresh content='1; url=/next'>", "https://t.co/x"));
         Assert.Null(ShortLinkExpander.MetaRefreshTarget("<p>no redirect here</p>", "https://t.co/x"));
     }
+
+    [Theory]
+    [InlineData("<meta content=\"0; url=https://example.com/a\" http-equiv=\"refresh\">")]
+    [InlineData("<meta http-equiv=refresh content=0;url=https://example.com/a>")]
+    [InlineData("<META HTTP-EQUIV='Refresh' CONTENT='5,URL=https://example.com/a'>")]
+    [InlineData("<meta charset=utf-8><meta name=x content=y><meta http-equiv=\"refresh\" content=\"0;URL='https://example.com/a'\">")]
+    public void A_meta_refresh_is_found_in_any_attribute_order_and_quoting(string html) =>
+        Assert.Equal("https://example.com/a", ShortLinkExpander.MetaRefreshTarget(html, "https://t.co/x"));
 }

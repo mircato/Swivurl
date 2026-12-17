@@ -29,6 +29,9 @@ internal static class SettingsMigrator
         settings.FileRules.RemoveAll(r => r is null);
         foreach (var rule in settings.Rules)
             rule.SourceApps ??= [];
+        // The settings page allows 10 to 5000. A hand-written 0 would stop the history file from ever being
+        // compacted, and a negative number would hide the history.
+        settings.History.MaxEntries = Math.Clamp(settings.History.MaxEntries, 10, 5000);
 
         // The Zoom template before 2.0.2 only found the password when it was the first parameter.
         foreach (var rule in settings.RewriteRules)

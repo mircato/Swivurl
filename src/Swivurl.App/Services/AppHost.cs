@@ -177,7 +177,17 @@ public sealed class AppHost(DispatcherQueue dispatcher)
                 }
                 lock (_saveLock)
                     _pendingSave ??= json; // a newer change, if any, replaces this one
-                await Task.Delay(2000).ConfigureAwait(false);
+                // While the app is closing, FlushSaves waits a few seconds: retry quickly in that time
+                // instead of sleeping through it and exiting with the change unsaved.
+                if (!_shutdown.IsCancellationRequested)
+                {
+                    try { await Task.Delay(2000, _shutdown.Token).ConfigureAwait(false); }
+                    catch (OperationCanceledException) { }
+                }
+                else
+                {
+                    await Task.Delay(100).ConfigureAwait(false);
+                }
             }
         }
     }
@@ -557,6 +567,7 @@ public sealed class AppHost(DispatcherQueue dispatcher)
             _tray.SettingsRequested += () => OpenSettings();
             _tray.ExitRequested += Exit;
             _tray.UpdateRequested += () => OpenSettings("about");
+            _tray.IsDark = () => WindowAppearance.IsDark(Settings.Appearance);
             _tray.UpdateLabel = AvailableUpdate is null ? null : Strings.TrayUpdate(AvailableUpdate.Version);
         }
         catch (Exception ex) when (ex is InvalidOperationException or System.ComponentModel.Win32Exception)

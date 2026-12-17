@@ -284,7 +284,7 @@ internal static class RulesPage
         {
             // As RuleConditions.MatchesEverything: days or hours limit a rule too.
             bool everything = string.IsNullOrWhiteSpace(pattern.Text) && chosenApps().Count == 0 &&
-                              days.SelectedIndex <= 0 && timeCheck.IsChecked != true;
+                              days.SelectedIndex <= 0 && (timeCheck.IsChecked != true || start.SelectedTime == end.SelectedTime);
             catchAll.Visibility = everything ? Visibility.Visible : Visibility.Collapsed;
             string? error = PatternMatcher.Validate(string.IsNullOrWhiteSpace(pattern.Text) ? null : pattern.Text.Trim(), (PatternKind)Math.Max(0, kind.SelectedIndex));
             patternError.Text = error ?? "";
@@ -296,6 +296,8 @@ internal static class RulesPage
         browser.SelectionChanged += (_, _) => Validate();
         days.SelectionChanged += (_, _) => Validate();
         timeCheck.Click += (_, _) => Validate();
+        start.SelectedTimeChanged += (_, _) => Validate();
+        end.SelectedTimeChanged += (_, _) => Validate();
         validate = Validate;
         Validate();
 

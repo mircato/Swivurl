@@ -157,21 +157,31 @@ internal static class HistoryPage
         time.VerticalAlignment = VerticalAlignment.Center;
         grid.Children.Add(time);
 
-        string host = Uri.TryCreate(entry.Url, UriKind.Absolute, out var uri) && uri.Host.Length > 0 ? uri.Host : entry.Url;
+        // A local page has no host: its file name is the title, so the row does not show the link twice.
+        string host = !Uri.TryCreate(entry.Url, UriKind.Absolute, out var uri) ? entry.Url
+            : uri.Host.Length > 0 ? uri.Host
+            : uri.IsFile && Path.GetFileName(uri.LocalPath) is { Length: > 0 } file ? file
+            : entry.Url;
         var info = new List<string>();
         if (entry.Target is not null) info.Add($"{Arrow} {entry.Target}");
         if (entry.SourceApp is not null) info.Add(FromApp(SourceAppDetector.FriendlyName(entry.SourceApp)));
         if (entry.RuleName is not null) info.Add(T($"rule \"{entry.RuleName}\"", $"القاعدة \"{entry.RuleName}\""));
 
         var text = Ui.Column(1,
-            new TextBlock { Text = host, FontWeight = Microsoft.UI.Text.FontWeights.SemiBold, TextTrimming = TextTrimming.CharacterEllipsis, Style = Ui.Style("SwText") },
+            // Read in the host's own direction, like the link under it: "localhost:3000" or a file name must
+            // not be reordered in Arabic, while the row keeps its right-to-left alignment.
+            new TextBlock
+            {
+                Text = host, FontWeight = Microsoft.UI.Text.FontWeights.SemiBold, TextTrimming = TextTrimming.CharacterEllipsis, Style = Ui.Style("SwText"),
+                TextReadingOrder = TextReadingOrder.DetectFromContent,
+            },
             Ui.Ltr(entry.Url),
             Ui.Text(string.Join("  ·  ", info), secondary: true, size: 12));
         Grid.SetColumn(text, 1);
         grid.Children.Add(text);
 
         Button? copy = null;
-        copy = Ui.IconButton("", CopyLink.Replace(" (Ctrl+C)", ""), () =>
+        copy = Ui.IconButton("", CopyLinkLabel, () =>
         {
             var package = new DataPackage();
             package.SetText(entry.Url);

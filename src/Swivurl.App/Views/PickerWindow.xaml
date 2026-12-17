@@ -37,7 +37,7 @@
                             <ColumnDefinition Width="Auto" />
                             <ColumnDefinition Width="Auto" />
                         </Grid.ColumnDefinitions>
-                        <TextBlock x:Name="HostText" FontSize="15" FontWeight="SemiBold" TextTrimming="CharacterEllipsis" />
+                        <TextBlock x:Name="HostText" FontSize="15" FontWeight="SemiBold" TextTrimming="CharacterEllipsis" TextReadingOrder="DetectFromContent" />
                         <Border x:Name="SourceBadge" Grid.Column="1" Padding="8,1" CornerRadius="10" VerticalAlignment="Center"
                                 Background="{ThemeResource SubtleFillColorSecondaryBrush}">
                             <TextBlock x:Name="SourceText" FontSize="11" Foreground="{ThemeResource TextFillColorSecondaryBrush}" />

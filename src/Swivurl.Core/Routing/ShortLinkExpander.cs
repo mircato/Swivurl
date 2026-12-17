@@ -118,20 +118,50 @@ public sealed class ShortLinkExpander : IDisposable
         return System.Text.Encoding.UTF8.GetString(buffer, 0, total);
     }
 
-    private static readonly System.Text.RegularExpressions.Regex MetaRefresh = new(
-        @"<meta[^>]+http-equiv\s*=\s*[""']?refresh[""']?[^>]*content\s*=\s*[""']\s*\d*\s*;?\s*url\s*=\s*['""]?([^""'>\s]+)",
+    // Each <meta> tag on its own, then its attributes in any order: content may come before http-equiv,
+    // and its value may be in double, single or no quotes, as HTML allows.
+    private static readonly System.Text.RegularExpressions.Regex MetaTag = new(
+        @"<meta\b[^>]*>",
+        System.Text.RegularExpressions.RegexOptions.IgnoreCase | System.Text.RegularExpressions.RegexOptions.CultureInvariant,
+        TimeSpan.FromMilliseconds(200));
+
+    private static readonly System.Text.RegularExpressions.Regex RefreshAttribute = new(
+        @"\bhttp-equiv\s*=\s*[""']?refresh\b",
+        System.Text.RegularExpressions.RegexOptions.IgnoreCase | System.Text.RegularExpressions.RegexOptions.CultureInvariant,
+        TimeSpan.FromMilliseconds(200));
+
+    private static readonly System.Text.RegularExpressions.Regex ContentAttribute = new(
+        @"\bcontent\s*=\s*(?:""([^""]*)""|'([^']*)'|([^\s>]+))",
+        System.Text.RegularExpressions.RegexOptions.IgnoreCase | System.Text.RegularExpressions.RegexOptions.CultureInvariant,
+        TimeSpan.FromMilliseconds(200));
+
+    private static readonly System.Text.RegularExpressions.Regex RefreshUrl = new(
+        @"^\s*\d*(?:\.\d*)?\s*[;,]?\s*url\s*=\s*['""]?([^'""\s]+)",
         System.Text.RegularExpressions.RegexOptions.IgnoreCase | System.Text.RegularExpressions.RegexOptions.CultureInvariant,
         TimeSpan.FromMilliseconds(200));
 
     /// <summary>The target of a page that redirects itself with a meta refresh; http(s) only, like headers.</summary>
     internal static string? MetaRefreshTarget(string html, string requestUrl)
     {
-        System.Text.RegularExpressions.Match match;
-        try { match = MetaRefresh.Match(html); }
+        string? raw = null;
+        try
+        {
+            foreach (System.Text.RegularExpressions.Match tag in MetaTag.Matches(html))
+            {
+                if (!RefreshAttribute.IsMatch(tag.Value) || ContentAttribute.Match(tag.Value) is not { Success: true } content)
+                    continue;
+                string value = WebUtility.HtmlDecode(content.Groups[1].Success ? content.Groups[1].Value
+                    : content.Groups[2].Success ? content.Groups[2].Value : content.Groups[3].Value);
+                if (RefreshUrl.Match(value) is { Success: true } url)
+                {
+                    raw = url.Groups[1].Value;
+                    break;
+                }
+            }
+        }
         catch (System.Text.RegularExpressions.RegexMatchTimeoutException) { return null; }
-        if (!match.Success)
+        if (raw is null)
             return null;
-        string raw = WebUtility.HtmlDecode(match.Groups[1].Value);
         if (!Uri.TryCreate(new Uri(requestUrl), raw, out var absolute))
             return null;
         return absolute.Scheme == Uri.UriSchemeHttp || absolute.Scheme == Uri.UriSchemeHttps ? absolute.AbsoluteUri : null;

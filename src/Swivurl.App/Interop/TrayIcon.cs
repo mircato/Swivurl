@@ -21,6 +21,7 @@ internal sealed unsafe class TrayIcon : IDisposable
     private readonly string _tooltip;
     private readonly nint _hwnd;
     private readonly nint _icon;
+    private readonly nint _largeIcon; // for notifications, which show the icon large
     private readonly uint _taskbarCreated;
     private readonly Microsoft.UI.Dispatching.DispatcherQueue _dispatcher;
     private bool _disposed;
@@ -32,6 +33,9 @@ internal sealed unsafe class TrayIcon : IDisposable
 
     /// <summary>Menu text for an available update; null hides the item.</summary>
     public string? UpdateLabel { get; set; }
+
+    /// <summary>Whether the menu is drawn dark: the theme chosen in Swivurl, read when the menu opens.</summary>
+    public Func<bool>? IsDark { get; set; }
 
     public TrayIcon(string iconPath, string tooltip)
     {
@@ -63,6 +67,7 @@ internal sealed unsafe class TrayIcon : IDisposable
             throw new System.ComponentModel.Win32Exception(Marshal.GetLastPInvokeError(), "CreateWindowEx failed");
 
         _icon = LoadImageW(0, iconPath, 1 /* IMAGE_ICON */, GetSystemMetrics(49), GetSystemMetrics(50), 0x10 /* LR_LOADFROMFILE */);
+        _largeIcon = LoadImageW(0, iconPath, 1 /* IMAGE_ICON */, GetSystemMetrics(11), GetSystemMetrics(12), 0x10 /* LR_LOADFROMFILE */);
         _taskbarCreated = RegisterWindowMessageW("TaskbarCreated");
         s_current = this;
         Add();
@@ -85,8 +90,9 @@ internal sealed unsafe class TrayIcon : IDisposable
     {
         var data = NewData();
         data.uFlags = NIF_INFO;
-        data.dwInfoFlags = NIIF_USER;
-        data.hBalloonIcon = _icon;
+        // The small tray icon, stretched in the notification, looks blurred: give it the large one.
+        data.dwInfoFlags = _largeIcon != 0 ? NIIF_USER | NIIF_LARGE_ICON : NIIF_USER;
+        data.hBalloonIcon = _largeIcon != 0 ? _largeIcon : _icon;
         title.AsSpan(0, Math.Min(title.Length, 63)).CopyTo(new Span<char>(data.szInfoTitle, 64));
         text.AsSpan(0, Math.Min(text.Length, 255)).CopyTo(new Span<char>(data.szInfo, 256));
         if (!Shell_NotifyIcon(NIM_MODIFY, &data))
@@ -110,6 +116,7 @@ internal sealed unsafe class TrayIcon : IDisposable
             AppendMenuW(menu, MF_SEPARATOR, 0, null);
             AppendMenuW(menu, MF_STRING, IdExit, Strings.TrayExit);
 
+            ApplyMenuTheme();
             GetCursorPos(out var pt);
             SetForegroundWindow(_hwnd); // required, or the menu will not close when clicking elsewhere
             uint flags = TPM_RETURNCMD | TPM_RIGHTBUTTON | (Strings.IsRightToLeft ? TPM_LAYOUTRTL : 0);
@@ -124,6 +131,22 @@ internal sealed unsafe class TrayIcon : IDisposable
         finally
         {
             DestroyMenu(menu);
+        }
+    }
+
+    /// <summary>
+    /// A plain Win32 menu is always light unless the process asks for dark menus; without this it showed
+    /// bright white in dark mode. Undocumented entry points, so any failure just leaves the light menu.
+    /// </summary>
+    private void ApplyMenuTheme()
+    {
+        try
+        {
+            SetPreferredAppMode(IsDark?.Invoke() == true ? 2 : 3);
+            FlushMenuThemes();
+        }
+        catch (Exception ex) when (ex is EntryPointNotFoundException or DllNotFoundException)
+        {
         }
     }
 
@@ -177,6 +200,7 @@ internal sealed unsafe class TrayIcon : IDisposable
         Shell_NotifyIcon(NIM_DELETE, &data);
         DestroyWindow(_hwnd);
         if (_icon != 0) DestroyIcon(_icon);
+        if (_largeIcon != 0) DestroyIcon(_largeIcon);
         if (s_current == this) s_current = null;
     }
 }

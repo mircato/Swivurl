@@ -20,6 +20,12 @@
     <InvariantGlobalization>false</InvariantGlobalization>
     <!-- Only the languages Swivurl speaks, for .NET satellite assemblies. -->
     <SatelliteResourceLanguages>en;ar</SatelliteResourceLanguages>
+    <!-- Runtime features Swivurl never uses, left out of the Native AOT build as in the launcher: smaller files. -->
+    <EventSourceSupport>false</EventSourceSupport>
+    <HttpActivityPropagationSupport>false</HttpActivityPropagationSupport>
+    <MetricsSupport>false</MetricsSupport>
+    <DebuggerSupport>false</DebuggerSupport>
+    <MetadataUpdaterSupport>false</MetadataUpdaterSupport>
   </PropertyGroup>
   <ItemGroup>
     <PackageReference Include="Microsoft.WindowsAppSDK.WinUI" />

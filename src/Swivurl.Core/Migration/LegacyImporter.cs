@@ -84,7 +84,8 @@ public static class LegacyImporter
             {
                 Name = S(r, "Name") ?? S(r, "ProcessName") ?? "",
                 Enabled = B(r, "Enabled", true),
-                SourceApps = [S(r, "ProcessName") ?? "*"],
+                // An empty name would never match; like a missing one, it means any app.
+                SourceApps = [S(r, "ProcessName") is { } process && !string.IsNullOrWhiteSpace(process) ? process : "*"],
                 TargetBrowserId = browserId,
                 OpenPrivate = B(r, "OpenInPrivate"),
             }, report);

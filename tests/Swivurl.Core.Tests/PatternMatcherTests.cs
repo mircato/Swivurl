@@ -115,4 +115,29 @@ public class PatternMatcherTests
         Assert.False(PatternMatcher.IsMatch("https://example.com/", "www.com", PatternKind.Auto));
         Assert.True(PatternMatcher.IsMatch("https://www.com/", "www.com", PatternKind.Auto));
     }
+
+    [Theory]
+    [InlineData("https://example.com/?tab=1", true)]
+    [InlineData("https://example.com/page?tab=2", true)]
+    [InlineData("https://sub.example.com/?tab=1", false)]
+    [InlineData("https://example.com/?other=1", false)]
+    public void A_star_in_the_query_of_a_site_pattern_matches_the_query(string link, bool expected) =>
+        Assert.Equal(expected, PatternMatcher.IsMatch(link, "example.com?tab=*", PatternKind.Auto));
+
+    [Theory]
+    [InlineData("github.com")]
+    [InlineData("*.github.com")]
+    public void A_fully_qualified_host_with_a_final_dot_is_the_same_site(string pattern)
+    {
+        Assert.True(PatternMatcher.IsMatch("https://gist.github.com./x", pattern, PatternKind.Auto));
+        Assert.True(PatternMatcher.IsMatch("https://gist.github.com/x", pattern + ".", PatternKind.Auto));
+    }
+
+    [Fact]
+    public void An_arabic_pattern_with_a_wildcard_label_matches_a_link_written_in_xn_form()
+    {
+        string ascii = new Uri("http://مثال.مصر/").IdnHost; // xn--mgbh0fb.xn--wgbh1c
+        Assert.True(PatternMatcher.IsMatch($"https://sub.{ascii}/", "*.مثال.مصر", PatternKind.Auto));
+        Assert.True(PatternMatcher.IsMatch($"https://{ascii.Split('.')[0]}.shop.{ascii.Split('.')[1]}/", "مثال.*.مصر", PatternKind.Auto));
+    }
 }

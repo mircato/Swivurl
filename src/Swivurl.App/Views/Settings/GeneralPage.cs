@@ -186,8 +186,8 @@ internal static class GeneralPage
 
         if (!await w.ConfirmAsync(
                 T("Replace your settings?", "استبدال إعداداتك؟"),
-                T($"{imported.Browsers.Count} browsers and {imported.Rules.Count} rules will replace what you have now.",
-                  $"سيحل {imported.Browsers.Count} متصفح و{imported.Rules.Count} قاعدة محل ما لديك الآن."),
+                T($"{Browsers(imported.Browsers.Count)} and {Rules(imported.Rules.Count)} will replace what you have now.",
+                  $"سيحل {Browsers(imported.Browsers.Count)} و{Rules(imported.Rules.Count)} محل ما لديك الآن."),
                 T("Replace", "استبدال")))
             return;
 
@@ -242,9 +242,11 @@ internal static class GeneralPage
             Log.Info($"Imported BrowserPicker config: {report.BrowsersAdded} added, {report.BrowsersMatched} matched, {report.RulesImported} rules, {report.HistoryImported} history");
 
             w.Host.ApplyWholeSettings();
+            int linkRules = report.RewriteRulesImported + report.FileRulesImported;
             string summary = T(
-                $"Imported {report.BrowsersAdded + report.BrowsersMatched} browsers, {report.RulesImported} rules, {report.RewriteRulesImported + report.FileRulesImported} link rules and {report.HistoryImported} history entries.",
-                $"تم استيراد {report.BrowsersAdded + report.BrowsersMatched} متصفح و{report.RulesImported} قاعدة و{report.RewriteRulesImported + report.FileRulesImported} قاعدة روابط و{report.HistoryImported} عنصر من السجل.");
+                $"Imported {Browsers(report.BrowsersAdded + report.BrowsersMatched)}, {Rules(report.RulesImported)}, {En(linkRules, "link rule", "link rules")} and {En(report.HistoryImported, "history entry", "history entries")}.",
+                $"تم استيراد {Browsers(report.BrowsersAdded + report.BrowsersMatched, genitive: true)} و{Rules(report.RulesImported, genitive: true)} و{Rules(linkRules, genitive: true)} للروابط " +
+                $"و{Ar(report.HistoryImported, "عنصر واحد", "عنصرين", "عناصر", "عنصرًا", "عنصر")} من السجل.");
             if (report.Skipped.Count > 0)
                 summary += " " + T("Not imported: ", "لم يُستورد: ") + string.Join(T("; ", "؛ "), report.Skipped.Select(SkippedText));
             w.Notify(summary);

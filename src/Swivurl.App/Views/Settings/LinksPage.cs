@@ -159,6 +159,7 @@ internal static class LinksPage
         {
             string? problem = pattern.Text.Length == 0 ? null : PatternMatcher.Validate(pattern.Text, PatternKind.Regex);
             error.Text = problem ?? "";
+            error.Visibility = problem is null ? Visibility.Collapsed : Visibility.Visible; // no empty gap in the form
             dialog.IsPrimaryButtonEnabled = problem is null && pattern.Text.Length > 0 && replacement.Text.Length > 0;
             output.Text = "";
             if (problem is null && pattern.Text.Length > 0 && sample.Text.Length > 0)
@@ -198,9 +199,20 @@ internal static class LinksPage
         form.MinWidth = 440;
         var problem = Ui.ProgramProblemText();
         form.Children.Add(problem);
+        // "*" or "." name no file type: the rule would never be used, so say so instead of saving it.
+        var typeProblem = new TextBlock
+        {
+            Text = T("Write file types like .pdf or docx.", "اكتب أنواع الملفات مثل .pdf أو docx."),
+            FontSize = 12, TextWrapping = TextWrapping.Wrap, Style = Ui.Style("SwCriticalText"), Visibility = Visibility.Collapsed,
+        };
+        form.Children.Insert(form.Children.IndexOf(extensions) + 1, typeProblem);
         var dialog = w.Dialog(T("Open files with an app", "فتح الملفات بتطبيق"), form, Strings.Save);
-        void Validate() => dialog.IsPrimaryButtonEnabled = extensions.Text.Trim().Length > 0 && app.Text.Trim().Length > 0
-            && Ui.ShowProgramProblem(problem, app.Text);
+        void Validate()
+        {
+            bool typesOk = FileRuleMatcher.Extensions(extensions.Text).Any();
+            typeProblem.Visibility = typesOk || extensions.Text.Trim().Length == 0 ? Visibility.Collapsed : Visibility.Visible;
+            dialog.IsPrimaryButtonEnabled = typesOk && app.Text.Trim().Length > 0 && Ui.ShowProgramProblem(problem, app.Text);
+        }
         extensions.TextChanged += (_, _) => Validate();
         app.TextChanged += (_, _) => Validate();
         Validate();

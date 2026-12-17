@@ -86,9 +86,11 @@ P/Invoke string parameter becomes `""`; use a small C# file (`dotnet run --file 
 
 ## Current state (2026-12-17)
 
-- Released: v2.0.0, v2.0.1 and **v2.0.2** (latest). Nothing is waiting to be pushed or released.
-- v2.0.2 carries the fixes from two external audits (Codex and Gemini). Every audit finding is either fixed
-  or knowingly left (below). 285 tests pass.
+- Released: v2.0.0, v2.0.1 and **v2.0.2** (latest).
+- v2.0.2 carries the fixes from two external audits (Codex and Gemini). A third full audit (Dec 2026) is
+  fixed on `main` after v2.0.2, not pushed or released yet (would be v2.0.3). 328 tests pass.
+- Still open from the third audit: links from New Outlook / Teams may come from `msedgewebview2` and show it
+  as the source; needs checking on a machine with New Outlook before adding it to `CommandRelays`.
 - Tests that block threads (pipe, launcher) must not run many blocking senders on the thread pool: CI runners
   have few cores and the pipe's own handlers starve. Give such senders their own threads (`LongRunning`).
 - Audit findings knowingly not done:
@@ -96,4 +98,7 @@ P/Invoke string parameter becomes `""`; use a small C# file (`dotnet run --file 
   - chaining rewrite rules;
   - parsing each link once (micro-optimization);
   - detecting conflicting saves from several running copies (the reload-on-change check covers most);
-  - Store (MSIX) browsers that have no open command; users add those by hand.
+  - Store (MSIX) browsers that have no open command; users add those by hand;
+  - "Always open" replacing a hand-made rule with exactly the site's name and pattern (kept, it would be
+    dead under the new one anyway);
+  - performance micro-steps in the launcher (log timing, one process handle, WinHTTP instead of sockets).

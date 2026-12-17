@@ -107,4 +107,12 @@ public class RuleConditionsTests
         Assert.True(RuleConditions.MatchesEverything(new Rule()));
         Assert.False(RuleConditions.MatchesEverything(new Rule { UrlPattern = "a.com" }));
     }
+
+    [Fact]
+    public void The_same_start_and_end_time_is_the_whole_day_so_the_rule_catches_everything()
+    {
+        Assert.True(RuleConditions.MatchesEverything(new Rule { StartTime = "09:00", EndTime = "09:00" }));
+        Assert.False(RuleConditions.MatchesEverything(new Rule { StartTime = "09:00", EndTime = "17:00" }));
+        Assert.False(RuleConditions.MatchesEverything(new Rule { StartTime = "18:00" }));
+    }
 }
