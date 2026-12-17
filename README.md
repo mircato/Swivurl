@@ -39,7 +39,7 @@ and it opens the link in the browser you chose for it: by rule, or with one key 
 1. **Make Swivurl your default browser** (Windows asks you to confirm it once).
 2. **Click a link anywhere**: Slack, Teams, Outlook, a PDF, the terminal.
 3. **A rule matches?** The link opens straight in that rule's browser, without any window.
-   **No rule?** The picker appears where you are; press <kbd>1</kbd>–<kbd>9</kbd> to choose,
+   **No rule?** The picker appears on the screen you are working on; press <kbd>1</kbd>–<kbd>9</kbd> to choose,
    hold <kbd>Shift</kbd> for a private window, or tick *Always open this site here* to make a rule on the spot.
 
 A link is never lost: if anything goes wrong, it opens in your fallback browser.
@@ -60,7 +60,7 @@ weekdays or weekends, and time of day. Rules are checked top to bottom, and a bu
 <td width="50%" valign="top">
 
 ### ⚡ A picker you drive with the keyboard
-Opens instantly at the cursor, lists your browsers **and their profiles**
+Opens instantly on the screen you clicked on, lists your browsers **and their profiles**
 (Chrome, Edge, Brave, Vivaldi, Firefox…), with <kbd>1</kbd>–<kbd>9</kbd>,
 <kbd>Shift</kbd> for private and <kbd>Esc</kbd> to cancel. Copy the link without opening it.
 
@@ -198,8 +198,8 @@ starts the picker when it needs to ask. With <i>Start with Windows</i> on, the p
 <details>
 <summary><b>Which browsers does it find?</b></summary>
 <br>
-Every browser registered with Windows (Chrome, Edge, Firefox, Brave, Vivaldi, Opera, Arc, their
-Beta/Dev/Nightly builds…), plus their profiles on request. You can add any program by hand, with
+Every browser registered with Windows (Chrome, Edge, Firefox, Brave, Vivaldi, Opera, Opera GX, Arc,
+their Beta/Dev/Nightly/ESR builds…), plus their profiles on request. You can add any program by hand, with
 its own arguments and private-window switch.
 </details>
 
@@ -287,7 +287,8 @@ Set `SWIVURL_DATA_DIR` to redirect all of it; the tests and the setup's sandbox 
 <summary><b>Releasing</b></summary>
 <br>
 
-Push a tag such as `v2.1.0`. The [Release workflow](.github/workflows/release.yml) runs the tests and
+Bump `<Version>` in `Directory.Build.props` (and the version in the three `*.manifest` files), commit,
+then push a tag such as `v2.1.0`. The [Release workflow](.github/workflows/release.yml) runs the tests and
 builds `SwivurlSetup-<version>-x64.exe` and `-arm64.exe`, each on its own architecture, then
 publishes them as a GitHub release. Installed copies offer the update within a day.
 [CI](.github/workflows/ci.yml) builds and tests every push on x64 and ARM64.
