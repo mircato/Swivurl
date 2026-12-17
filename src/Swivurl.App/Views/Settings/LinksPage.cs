@@ -49,6 +49,13 @@ internal static class LinksPage
             "\uE8AB",
             Ui.Toggle(s.General.UnwrapRedirects, on => { s.General.UnwrapRedirects = on; w.Save(); })));
 
+        page.Children.Add(Ui.Card(
+            T("Offer to open copied links", "عرض فتح الروابط المنسوخة"),
+            T("After you copy a link, a small bar in the corner of the screen opens it in the browser you click. Works while Swivurl runs in the tray; copies from password managers are ignored.",
+              "بعد نسخ رابط، يظهر شريط صغير في زاوية الشاشة يفتحه في المتصفح الذي تضغط عليه. يعمل أثناء تشغيل Swivurl في شريط المهام، ويتجاهل ما يُنسخ من مديري كلمات المرور."),
+            "\uE8C8",
+            Ui.Toggle(s.General.OfferCopiedLinks, on => { s.General.OfferCopiedLinks = on; w.Save(); })));
+
         // ---- Rewrite rules ----
         page.Children.Add(Ui.Section(T("Rewrite links", "إعادة كتابة الروابط")));
         page.Children.Add(Ui.Text(T(

@@ -116,6 +116,11 @@ public static partial class Strings
         return string.Join("  ·  ", parts);
     }
 
+    // The strip shown after a link is copied.
+    public static string MoreChoices => T("More choices…", "خيارات أخرى…");
+    public static string OpenInBrowserTip(string browser) =>
+        T($"Open in {browser} (Shift: private window)", $"فتح في {browser} ({Ltr("Shift")}: نافذة خاصة)");
+
     public static string ArrivedAs => T("The link as it arrived:", "الرابط كما وصل:");
     public static string CopyLink => T("Copy link (Ctrl+C)", $"نسخ الرابط ({Ltr("Ctrl+C")})");
     public static string PrivateUnknown(string browser) => T(

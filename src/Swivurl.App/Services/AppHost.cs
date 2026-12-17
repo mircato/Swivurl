@@ -24,6 +24,8 @@ public sealed class AppHost(DispatcherQueue dispatcher)
     private PickerWindow? _picker;
     private SettingsWindow? _settingsWindow;
     private TrayIcon? _tray;
+    private ClipboardWatcher? _clipboard;
+    private Views.ClipboardToast? _toast;
     private DateTime _settingsStamp;
 
     /// <summary>Links that arrived while the picker was already asking about another one, oldest first.</summary>
@@ -61,6 +63,7 @@ public sealed class AppHost(DispatcherQueue dispatcher)
             request => !_shutdown.IsCancellationRequested && dispatcher.TryEnqueue(() => Handle(request)), _shutdown.Token));
 
         _ = Task.Run(UpdateLoopAsync);
+        StartClipboardWatcher();
 
         Log.Info($"App started; initial link: {(initial.Url is null ? "none" : "yes")}, command: {initial.Command ?? "none"}");
         Handle(initial);
@@ -330,9 +333,78 @@ public sealed class AppHost(DispatcherQueue dispatcher)
         FlushSaves();
         _tray?.Dispose();
         _tray = null;
+        _clipboard?.Dispose();
+        _clipboard = null;
+        _toast?.Hide();
         _settingsWindow?.Close();
         Log.Info("App exiting");
         Application.Current.Exit();
+    }
+
+    // ---------------- copied links ----------------
+
+    /// <summary>
+    /// Always listening, but the clipboard is only read while the setting is on, so turning it on or off
+    /// needs no restart.
+    /// </summary>
+    private void StartClipboardWatcher()
+    {
+        try
+        {
+            _clipboard = new ClipboardWatcher { IsEnabled = () => Settings.General.OfferCopiedLinks && !_shutdown.IsCancellationRequested };
+            _clipboard.TextCopied += OnTextCopied;
+        }
+        catch (Exception ex)
+        {
+            Log.Error("Clipboard watching unavailable", ex);
+        }
+    }
+
+    private void OnTextCopied(string text, string? sourceApp)
+    {
+        ReloadIfChangedOnDisk();
+        if (!Settings.General.OfferCopiedLinks || CopiedLink.Find(text) is not { } url)
+            return;
+        // Copied from the picker on screen (by keyboard in another app, say): it is already being asked about.
+        if (_picker?.CurrentLink == url)
+            return;
+        Log.Info($"Link copied in {sourceApp ?? "unknown"}; offering to open it");
+        _toast ??= new Views.ClipboardToast(this);
+        _toast.Show(url, sourceApp, Settings);
+    }
+
+    /// <summary>A browser chosen in the copied-link strip. False when it could not be started.</summary>
+    public bool OpenCopied(BrowserEntry browser, string url, bool openPrivate, string? sourceApp)
+    {
+        // As a click would: the real site inside a redirect, tracking removed. Not rewritten: the user
+        // picked a browser, not a meeting app.
+        var plan = RoutePlanner.Plan(url, RouteContext.Create(sourceApp, Settings.General.WeekendDays), Settings, applyRewrites: false);
+        string link = plan.IsWebUrl ? plan.Url : url;
+        try
+        {
+            new RouteExecutor(Settings, History).OpenInBrowser(browser, link, openPrivate, sourceApp);
+            return true;
+        }
+        catch (Exception ex) when (ex is System.ComponentModel.Win32Exception or ArgumentException or InvalidOperationException)
+        {
+            Log.Error($"Could not open {browser.Name} from the copied-link strip", ex);
+            return false;
+        }
+    }
+
+    /// <summary>The strip's "More choices": the full picker, as if the link had been clicked.</summary>
+    public void OpenCopiedInPicker(string url, string? sourceApp)
+    {
+        var plan = RoutePlanner.Plan(url, RouteContext.Create(sourceApp, Settings.General.WeekendDays), Settings, applyRewrites: false);
+        Handle(new LaunchRequest
+        {
+            Url = plan.IsWebUrl ? plan.Url : url,
+            OriginalUrl = url,
+            Changes = plan.Changes,
+            SourceApp = sourceApp,
+            SuggestedBrowserId = plan.Browser?.Id,
+            SuggestedPrivate = plan.OpenPrivate,
+        });
     }
 
     private void RememberChoice(string url, BrowserEntry browser, bool openPrivate)
