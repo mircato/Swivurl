@@ -122,12 +122,19 @@ public static partial class SourceAppDetector
 
         // Store apps (Mail, WhatsApp from the Store) live inside a frame window owned by ApplicationFrameHost.
         // The app's own window is a child of it, in the app's process.
-        if (name == "applicationframehost" && FindWindowExW(hwnd, 0, "Windows.UI.Core.CoreWindow", null) is var core && core != 0)
-        {
-            NativeMethods.GetWindowThreadProcessId(core, out uint appPid);
-            name = appPid == 0 ? null : NameOf((int)appPid);
-        }
+        if (name == "applicationframehost")
+            name = StoreAppPid(hwnd) is var appPid and not 0 ? NameOf((int)appPid) : null;
         return name is null || IsRelay(name) ? null : name;
+    }
+
+    /// <summary>The process of the Store app shown in an ApplicationFrameHost frame window, or 0.</summary>
+    internal static uint StoreAppPid(nint frame)
+    {
+        nint core = FindWindowExW(frame, 0, "Windows.UI.Core.CoreWindow", null);
+        if (core == 0)
+            return 0;
+        NativeMethods.GetWindowThreadProcessId(core, out uint pid);
+        return pid;
     }
 
     private const uint ProcessQueryLimitedInformation = 0x1000;

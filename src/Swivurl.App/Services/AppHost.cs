@@ -133,6 +133,7 @@ public sealed class AppHost(DispatcherQueue dispatcher)
     private async Task WritePendingAsync()
     {
         await Task.Delay(150).ConfigureAwait(false);
+        int failures = 0;
         while (true)
         {
             string? json;
@@ -151,11 +152,28 @@ public sealed class AppHost(DispatcherQueue dispatcher)
                 _store.SaveSerialized(json);
                 lock (_saveLock)
                     _settingsStamp = SettingsStamp();
+                if (failures > 0)
+                    dispatcher.TryEnqueue(() => _settingsWindow?.Notify(Strings.SavedAfterAll));
+                failures = 0;
             }
             catch (Exception ex) when (ex is IOException or UnauthorizedAccessException)
             {
-                Log.Error("Could not save settings", ex);
-                dispatcher.TryEnqueue(() => _settingsWindow?.Notify(Strings.SaveFailed, Microsoft.UI.Xaml.Controls.InfoBarSeverity.Error));
+                // Usually another program has the file open for a moment (a sync client, an editor):
+                // keep the change and try again, for about a minute, instead of losing it.
+                if (failures++ == 0)
+                {
+                    Log.Error("Could not save settings", ex);
+                    dispatcher.TryEnqueue(() => _settingsWindow?.Notify(Strings.SaveFailed, Microsoft.UI.Xaml.Controls.InfoBarSeverity.Error));
+                }
+                if (failures > 30)
+                {
+                    Log.Warn("Gave up saving settings after repeated failures");
+                    failures = 0;
+                    continue;
+                }
+                lock (_saveLock)
+                    _pendingSave ??= json; // a newer change, if any, replaces this one
+                await Task.Delay(2000).ConfigureAwait(false);
             }
         }
     }
