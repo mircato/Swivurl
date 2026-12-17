@@ -155,8 +155,12 @@ public sealed class LauncherEndToEndTests : IDisposable
         }, cts.Token, pipe), TestContext.Current.CancellationToken);
         await Task.Delay(200, TestContext.Current.CancellationToken);
 
+        // Each sender gets its own thread, like separate launcher processes. TrySend blocks while it waits,
+        // and 20 of them on the thread pool starved the pipe's own handlers on small CI machines.
         var sends = Enumerable.Range(0, 20)
-            .Select(i => Task.Run(() => PipeChannel.TrySend(new LaunchRequest { Url = $"https://e.example/{i}" }, 2000, pipe)))
+            .Select(i => Task.Factory.StartNew(
+                () => PipeChannel.TrySend(new LaunchRequest { Url = $"https://e.example/{i}" }, 2000, pipe),
+                TestContext.Current.CancellationToken, TaskCreationOptions.LongRunning, TaskScheduler.Default))
             .ToArray();
         bool[] acked = await Task.WhenAll(sends);
 
