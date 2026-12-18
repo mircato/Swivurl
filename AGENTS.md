@@ -84,15 +84,20 @@ P/Invoke string parameter becomes `""`; use a small C# file (`dotnet run --file 
   digest and size, so assets must be uploaded by that workflow.
 - CI (`ci.yml`) builds, tests and publishes on x64 and arm64 for every push and PR.
 
-## Current state (2026-12-17, after v2.0.3)
+## Current state (2026-12-18, after v2.0.3)
 
-- Released: v2.0.0 to v2.0.2, and **v2.0.3** (latest). On `main` after it, not pushed yet (planned as v2.1.0):
+- Released: v2.0.0 to v2.0.2, and **v2.0.3** (latest). On `main` after it, not pushed yet (planned as v2.1.0;
+  the owner decides when to push and release):
   skipping redirect links (`RedirectUnwrapper`; Safe Links keeps its check), the picker's "what changed" line,
   ETag update checks, icons kept on disk, and the copied-link strip (`ClipboardWatcher`, `ClipboardToast`,
   `CopiedLink`; on by default, setting `OfferCopiedLinks`; copies made inside a browser only with
-  `OfferCopiedLinksFromBrowsers`, off by default).
+  `OfferCopiedLinksFromBrowsers`, off by default; a browser is recognised by `BrowserKind` names or the
+  user's browser list). The strip sits in the bottom corner (bottom-left in Arabic), never takes focus,
+  and opens through `AppHost.OpenCopied` (redirects skipped, tracking removed, no rewrites).
 - v2.0.2 carries the fixes from two external audits (Codex and Gemini); v2.0.3 those of a third full audit.
-  328 tests pass.
+  383 tests pass on `main`.
+- Not checked by hand yet in the 2.1.0 work: a real Safe Links link from Outlook, clicking a browser in the
+  copied-link strip, a copy from a real browser being skipped, a password manager's copy being ignored.
 - Still open from the third audit: links from New Outlook / Teams may come from `msedgewebview2` and show it
   as the source; needs checking on a machine with New Outlook before adding it to `CommandRelays`.
 - Tests that block threads (pipe, launcher) must not run many blocking senders on the thread pool: CI runners
