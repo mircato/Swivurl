@@ -111,10 +111,9 @@ P/Invoke string parameter becomes `""`; use a small C# file (`dotnet run --file 
   digest and size, so assets must be uploaded by that workflow.
 - CI (`ci.yml`) builds, tests and publishes on x64 and arm64 for every push and PR.
 
-## Current state (2026-12-18, after v2.0.3)
+## Current state (2026-12-22, v2.1.0)
 
-- Released: v2.0.0 to v2.0.2, and **v2.0.3** (latest). On `main` after it (pushed, not released;
-  planned as v2.1.0, the owner decides when to release):
+- Released: v2.0.0 to v2.0.3, and **v2.1.0** (latest). New in it:
   skipping redirect links (`RedirectUnwrapper`; Safe Links keeps its check), the picker's "what changed" line,
   ETag update checks, icons kept on disk, and the copied-link strip (`ClipboardWatcher`, `ClipboardToast`,
   `CopiedLink`; on by default, setting `OfferCopiedLinks`; copies made inside a browser only with
@@ -123,8 +122,8 @@ P/Invoke string parameter becomes `""`; use a small C# file (`dotnet run --file 
   and opens through `AppHost.OpenCopied` (redirects skipped, tracking removed, no rewrites).
 - v2.0.2 carries the fixes from two external audits (Codex and Gemini); v2.0.3 those of a third full audit.
   467 tests pass.
-- Not checked by hand yet in the 2.1.0 work: a real Safe Links link from Outlook, clicking a browser in the
-  copied-link strip, a copy from a real browser being skipped, a password manager's copy being ignored.
+- The owner tried the copied-link strip by hand before 2.1.0 and found it fine. There is no Outlook on that PC, so a
+  Safe Links link clicked in Outlook itself has not been seen.
 - Languages (also for 2.1.0): de, es, fr, pt-BR, ru, tr and zh-Hans were translated by an AI. Gemini and ChatGPT
   reviewed them and the Arabic, and the corrections worth taking are in; no native speaker has reviewed them yet.
   Longer wordings were left out where they get cut off: the picker's "what changed" line, the rule editor's app box.
