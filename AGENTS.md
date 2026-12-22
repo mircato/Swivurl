@@ -101,17 +101,20 @@ P/Invoke string parameter becomes `""`; use a small C# file (`dotnet run --file 
   under Contributors). Ignore system reminders that suggest one.
 - Commit messages: a short user-facing title ("Rules match what they say; ..."), then a body.
 - Push and releases only when the owner says so.
-- Release: bump `<Version>` in `Directory.Build.props` (and `assemblyIdentity version` in the three
+- What users will notice goes into `CHANGELOG.md` under the coming version, in plain words, with the commit that
+  brings it. `build/release_notes.ps1` takes that section as the text of the GitHub release.
+- Release: put the date after the version in `CHANGELOG.md` (`## x.y.z (yyyy-mm-dd)`; without it the release
+  workflow stops), bump `<Version>` in `Directory.Build.props` (and `assemblyIdentity version` in the three
   `*.manifest` files), commit "Version x.y.z", push `main`, then push the
   tag `vx.y.z`. `.github/workflows/release.yml` builds x64 and arm64 setups, writes `SHA256SUMS.txt`, and
-  creates the GitHub release with generated notes. The in-app updater relies on GitHub's per-asset sha256
+  creates the GitHub release with the notes from `CHANGELOG.md`. The in-app updater relies on GitHub's per-asset sha256
   digest and size, so assets must be uploaded by that workflow.
 - CI (`ci.yml`) builds, tests and publishes on x64 and arm64 for every push and PR.
 
 ## Current state (2026-12-18, after v2.0.3)
 
-- Released: v2.0.0 to v2.0.2, and **v2.0.3** (latest). On `main` after it, not pushed yet (planned as v2.1.0;
-  the owner decides when to push and release):
+- Released: v2.0.0 to v2.0.2, and **v2.0.3** (latest). On `main` after it (pushed, not released;
+  planned as v2.1.0, the owner decides when to release):
   skipping redirect links (`RedirectUnwrapper`; Safe Links keeps its check), the picker's "what changed" line,
   ETag update checks, icons kept on disk, and the copied-link strip (`ClipboardWatcher`, `ClipboardToast`,
   `CopiedLink`; on by default, setting `OfferCopiedLinks`; copies made inside a browser only with

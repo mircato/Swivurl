@@ -62,9 +62,25 @@ weekdays or weekends, and time of day. Rules are checked top to bottom, and a bu
 ### ⚡ A picker you drive with the keyboard
 Opens instantly on the screen you clicked on, lists your browsers **and their profiles**
 (Chrome, Edge, Brave, Vivaldi, Firefox…), with <kbd>1</kbd>–<kbd>9</kbd>,
-<kbd>Shift</kbd> for private and <kbd>Esc</kbd> to cancel. Copy the link without opening it.
-Copied a link in another app? A small bar in the corner opens it in the browser you click
-(*Offer to open copied links*; links copied inside a browser only if you turn that on too).
+<kbd>Shift</kbd> for private and <kbd>Esc</kbd> to cancel. A line under the link says what Swivurl
+changed in it. Copy the link without opening it.
+
+</td>
+</tr>
+<tr>
+<td colspan="2" valign="top">
+
+### 📋 Copied a link? It is one click away
+<p align="center">
+<picture>
+  <source media="(prefers-color-scheme: dark)" srcset="docs/images/copied-dark.png">
+  <img src="docs/images/copied-light.png" alt="A small bar with the copied link and a button for each browser">
+</picture>
+</p>
+
+Copy a link in any app and a small bar appears in the corner of the screen, with the browser your rules would pick first.
+It never takes the keyboard, and leaves by itself after a few seconds. Links copied inside a browser do not
+bring it up unless you ask for that, and copies that password managers mark as private are ignored.
 
 </td>
 </tr>
@@ -73,9 +89,9 @@ Copied a link in another app? A small bar in the corner opens it in the browser 
 
 ### 🧹 Cleaner links
 Removes tracking parameters (`utm_*`, `fbclid`, `gclid` and many more) before the browser
-sees them, and skips Google, Facebook and YouTube redirect links (read from the link itself, no request).
-Inside Microsoft Safe Links your rules see the real site, while the link still opens through the check.
-The picker says what it changed. **Rewrite rules** turn one link into another (ready-made: Zoom and Teams meetings straight
+sees them, and **skips redirect links** from Google, Facebook, YouTube, LinkedIn, Reddit and more
+(read from the link itself, no request). Inside Microsoft Safe Links your rules see the real site,
+while the link still opens through the check. **Rewrite rules** turn one link into another (ready-made: Zoom and Teams meetings straight
 into their desktop apps, `reddit.com` as `old.reddit.com`), and short links
 (bit.ly, t.co…) can be expanded so rules match the real site.
 
@@ -102,7 +118,7 @@ and which rule decided, and reopens any of them in one click. Search it, or turn
 ### 🔄 Updates in one click
 Swivurl checks GitHub Releases once a day and tells you when a new version is out.
 **Update now** downloads it, verifies its SHA-256 and installs it in a few seconds.
-Nothing is installed without your click.
+Nothing is installed without your click. The [changelog](CHANGELOG.md) says what each version brings.
 
 </td>
 </tr>
@@ -111,7 +127,8 @@ Nothing is installed without your click.
 
 ### 🌍 Speaks nine languages
 English, العربية, Deutsch, Español, Français, Português (Brasil), Русский, Türkçe and 简体中文.
-It follows the Windows language, or the one you choose. Arabic has a proper right-to-left layout.
+It follows the Windows language, or the one you choose, in the setup and the messages too.
+Arabic has a proper right-to-left layout.
 Light and dark mode, with Mica or Acrylic backdrops.
 
 </td>
@@ -224,6 +241,22 @@ No. Links are handled on your PC. The only requests Swivurl makes are the update
 a request to known URL shorteners to see where a short link leads.
 </details>
 
+<details>
+<summary><b>Does it read what I copy?</b></summary>
+<br>
+Only to see whether it is a link. Text that is not exactly one web link is dropped at once, nothing you copy leaves your PC,
+and copies that password managers mark as private are not read. Turn off <i>Offer to open copied links</i>
+in Link handling and Swivurl does not look at the clipboard at all.
+</details>
+
+<details>
+<summary><b>A translation in my language is wrong. What can I do?</b></summary>
+<br>
+The languages other than English and Arabic were translated with AI and have not been checked by native speakers yet.
+<a href="https://github.com/mircato/Swivurl/issues">Open an issue</a> with the text and a better one, or edit
+the file of your language in <a href="src/Swivurl.App/Languages">src/Swivurl.App/Languages</a>.
+</details>
+
 ## Build from source
 
 Requires Windows and the [.NET 11 SDK](https://dotnet.microsoft.com/download).
@@ -281,6 +314,7 @@ Set `SWIVURL_DATA_DIR` to redirect all of it; the tests and the setup's sandbox 
 
 - `SWIVURL_CAPTURE=C:\path\picker.png` makes the picker save a picture of itself;
   `SWIVURL_CAPTURE_SETTINGS=C:\folder` saves every settings page (`Swivurl.App.exe --settings`);
+  `SWIVURL_CAPTURE_TOAST=C:\path\toast.png` saves the copied-link bar;
   `SWIVURL_CAPTURE_EXIT=1` quits afterwards. The pictures in this README are made this way
   from a sandbox with sample data, then framed by `build/readme_images.py`.
 - `SWIVURL_UPDATE_FEED=http://127.0.0.1:8765/latest.json` points the update check at a local test feed.
@@ -292,8 +326,9 @@ Set `SWIVURL_DATA_DIR` to redirect all of it; the tests and the setup's sandbox 
 <summary><b>Releasing</b></summary>
 <br>
 
-Bump `<Version>` in `Directory.Build.props` (and the version in the three `*.manifest` files), commit,
-then push a tag such as `v2.1.0`. The [Release workflow](.github/workflows/release.yml) runs the tests and
+Write what changed in [CHANGELOG.md](CHANGELOG.md), with the release date after the version: that section becomes
+the text of the GitHub release. Bump `<Version>` in `Directory.Build.props` (and the version in the three
+`*.manifest` files), commit, then push a tag such as `v2.1.0`. The [Release workflow](.github/workflows/release.yml) runs the tests and
 builds `SwivurlSetup-<version>-x64.exe` and `-arm64.exe`, each on its own architecture, then
 publishes them as a GitHub release. Installed copies offer the update within a day.
 [CI](.github/workflows/ci.yml) builds and tests every push on x64 and ARM64.

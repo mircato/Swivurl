@@ -3,9 +3,10 @@
     python build/readme_images.py <captures-dir>
     python build/readme_images.py --no-captures     # only the banner and the diagram
 
-<captures-dir> holds picker-Dark.png, picker-Light.png, picker-ar.png and settings-Dark/, settings-Light/
-as written by the app's capture mode (SWIVURL_CAPTURE, SWIVURL_CAPTURE_SETTINGS) from a sandbox with
-sample rules and history, so no real data ends up in the pictures.
+<captures-dir> holds picker-Dark.png, picker-Light.png, picker-ar.png, settings-Dark/, settings-Light/ and
+the copied-link bar's toast-Dark.png, toast-Light.png, as written by the app's capture mode (SWIVURL_CAPTURE,
+SWIVURL_CAPTURE_SETTINGS, SWIVURL_CAPTURE_TOAST) from a sandbox with sample rules and history, so no real
+data ends up in the pictures.
 """
 import sys
 from pathlib import Path
@@ -135,6 +136,7 @@ def main() -> None:
         dark = theme == "Dark"
         hero(caps, theme, OUT / f"hero-{t}.png")
         single(caps / f"picker-{theme}.png", OUT / f"picker-{t}.png", dark, width=420)
+        single(caps / f"toast-{theme}.png", OUT / f"copied-{t}.png", dark)
         for page in ("rules", "browsers", "links", "history"):
             single(caps / f"settings-{theme}" / f"settings-{page}.png", OUT / f"{page}-{t}.png", dark, width=900, crop=True)
     single(caps / "picker-ar.png", OUT / "picker-ar.png", True, width=420)
