@@ -55,7 +55,7 @@ internal static class Ui
         warning.Text = problem switch
         {
             Swivurl.Core.Launching.ProgramProblem.Swivurl => Strings.T("This is Swivurl itself: it would send the link back to Swivurl, again and again.", "هذا هو Swivurl نفسه: سيعيد الرابط إلى Swivurl مرة بعد مرة."),
-            Swivurl.Core.Launching.ProgramProblem.Script => Strings.T("Batch files (.bat, .cmd) can't open links safely: characters in a link could run commands. Choose the program itself.", "لا يمكن لملفات الأوامر الدفعية (.bat و .cmd) فتح الروابط بأمان: قد تُنفَّذ أحرف في الرابط كأوامر. اختر البرنامج نفسه."),
+            Swivurl.Core.Launching.ProgramProblem.Script => Strings.T("Batch files (.bat, .cmd) can't open links safely: characters in a link could run commands. Choose the program itself.", $"لا يمكن لملفات الأوامر الدفعية ({Strings.Ltr(".bat")} و{Strings.Ltr(".cmd")}) فتح الروابط بأمان: قد تُنفَّذ أحرف في الرابط كأوامر. اختر البرنامج نفسه."),
             _ => "",
         };
         warning.Visibility = warning.Text.Length > 0 ? Visibility.Visible : Visibility.Collapsed;

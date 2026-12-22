@@ -103,7 +103,7 @@ internal static class SourceTexts
                             continue;
                         }
                         var value = ((InterpolationSyntax)content).Expression;
-                        if (value is InvocationExpressionSyntax { Expression: IdentifierNameSyntax { Identifier.Text: "Ltr" } } ltr)
+                        if (value is InvocationExpressionSyntax { Expression: IdentifierNameSyntax { Identifier.Text: "Ltr" } or MemberAccessExpressionSyntax { Name.Identifier.Text: "Ltr" } } ltr)
                             value = ltr.ArgumentList.Arguments[0].Expression; // only sets the direction
                         if (value is LiteralExpressionSyntax { Token.Value: string fixedText })
                         {
@@ -111,7 +111,9 @@ internal static class SourceTexts
                             continue;
                         }
                         int position = holes++;
-                        int index = english?.IndexOf(value.ToString()) is { } same and >= 0 ? same : position;
+                        // The same value twice in one text: the second one keeps its own number.
+                        int index = english is not null && position < english.Count && english[position] == value.ToString() ? position
+                            : english?.IndexOf(value.ToString()) is { } same and >= 0 ? same : position;
                         shape.Append('{').Append(index).Append('}');
                     }
                     return true;
