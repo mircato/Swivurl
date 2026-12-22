@@ -44,7 +44,7 @@ internal sealed partial class SetupWindow : Window
         var settings = SettingsStore.Default.Exists ? SettingsStore.Default.Load() : new Core.Models.Settings();
         Strings.Apply(settings.Appearance.Language);
 
-        Title = T("Swivurl Setup", "إعداد Swivurl");
+        Title = T("Swivurl Setup", "تثبيت Swivurl");
         string iconPath = Path.Combine(AppContext.BaseDirectory, "Assets", "Swivurl.ico");
         var titleIcon = new Image { Width = 16, Height = 16, VerticalAlignment = VerticalAlignment.Center };
         if (File.Exists(iconPath))
@@ -232,7 +232,7 @@ internal sealed partial class SetupWindow : Window
         body.Children.Add(Card(new TextBlock
         {
             Text = T("Your settings are safe, but Swivurl may be only partly installed. Close other copies of Swivurl and run the setup again: it finishes or repairs the installation. The details are in the log.",
-                     "إعداداتك محفوظة، لكن قد يكون Swivurl مثبتًا جزئيًا. أغلق أي نسخة أخرى من Swivurl وشغّل الإعداد مرة أخرى: سيكمل التثبيت أو يصلحه. التفاصيل موجودة في السجل."),
+                     "إعداداتك محفوظة، لكن قد يكون Swivurl مثبتًا جزئيًا. أغلق أي نسخة أخرى من Swivurl وشغّل برنامج التثبيت مرة أخرى: سيكمل التثبيت أو يصلحه. التفاصيل موجودة في السجل التقني."),
             TextWrapping = TextWrapping.Wrap,
         }));
         var close = Accent(Strings.Close);

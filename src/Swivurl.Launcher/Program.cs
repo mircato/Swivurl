@@ -120,7 +120,7 @@ internal static partial class Program
         NativeDialog.Language = SettingsStore.Default.Load().Appearance.Language;
         if (!quiet && !NativeDialog.Confirm(NativeDialog.T(
                 "Uninstall Swivurl?\n\nLinks will open in another browser again. Your settings are kept, in case you reinstall.",
-                "هل تريد إلغاء تثبيت Swivurl؟\n\nستُفتح الروابط في متصفح آخر مرة أخرى. ستبقى إعداداتك في حال أعدت التثبيت.")))
+                "هل تريد إلغاء تثبيت Swivurl؟\n\nستُفتح الروابط من جديد في متصفح آخر. ستبقى إعداداتك في حال أعدت التثبيت.")))
             return 1;
 
         Log.Info("Uninstalling");

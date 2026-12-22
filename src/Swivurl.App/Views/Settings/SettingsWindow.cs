@@ -178,7 +178,7 @@ internal sealed partial class SettingsWindow : Window
         catch (Exception ex)
         {
             Log.Error($"Settings page '{page.Tag}' failed to build", ex);
-            body.Children.Add(Ui.Text(Strings.T("This page could not be shown. The details are in the log.", "تعذّر عرض هذه الصفحة. التفاصيل موجودة في السجل.") + "\n" + Strings.Reason(ex), secondary: true));
+            body.Children.Add(Ui.Text(Strings.T("This page could not be shown. The details are in the log.", "تعذّر عرض هذه الصفحة. التفاصيل موجودة في السجل التقني.") + "\n" + Strings.Reason(ex), secondary: true));
         }
         _scroller.Content = body;
         _scroller.UpdateLayout();

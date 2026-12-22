@@ -17,7 +17,7 @@ internal static class BrowsersPage
 
         page.Children.Add(Ui.Text(T(
             "The picker lists these in this order; keys 1–9 follow it. Hidden browsers stay available to rules.",
-            $"تظهر المتصفحات في نافذة الاختيار بهذا الترتيب، وتتبعه الأرقام {Ltr("1–9")}. المتصفحات المخفية تبقى متاحة للقواعد."), secondary: true));
+            $"تظهر المتصفحات في نافذة الاختيار بهذا الترتيب، وتتبعه مفاتيح الأرقام {Ltr("1–9")}. المتصفحات المخفية تبقى متاحة للقواعد."), secondary: true));
 
         var actions = Ui.Row(
             Ui.Button(T("Add browser", "إضافة متصفح"), async () => await AddCustomAsync(w), "", accent: true),

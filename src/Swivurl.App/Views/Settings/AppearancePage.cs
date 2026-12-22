@@ -21,7 +21,7 @@ internal static class AppearancePage
             })));
 
         page.Children.Add(Ui.Card(T("Window material", "خامة النافذة"), T("Mica lets the desktop color show through.", "تسمح Mica بظهور لون سطح المكتب من خلال النافذة."), "",
-            Ui.Combo(["Mica", "Mica Alt", "Acrylic", T("Solid", "خلفية ثابتة")], (int)a.Backdrop, i =>
+            Ui.Combo(["Mica", "Mica Alt", "Acrylic", T("Solid", "لون موحّد")], (int)a.Backdrop, i =>
             {
                 a.Backdrop = (BackdropKind)i;
                 w.Save();

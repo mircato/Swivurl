@@ -92,7 +92,7 @@ internal static class GeneralPage
         var summary = Ui.Text(WeekendSummary(), secondary: true);
         var weekend = Ui.Expander(
             T("Weekend", "عطلة نهاية الأسبوع"),
-            T("Used by rules that apply on workdays or weekends.", "تستخدمها القواعد الخاصة بأيام العمل أو العطلة."),
+            T("Used by rules that apply on workdays or weekends.", "تستخدمها القواعد الخاصة بأيام العمل أو عطلة نهاية الأسبوع."),
             "",
             summary);
         // Wraps onto a second line when the window is narrow or the day names are long.

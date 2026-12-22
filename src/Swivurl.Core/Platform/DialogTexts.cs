@@ -77,7 +77,7 @@ public static class DialogTexts
         "Uninstall Swivurl?\n\nLinks will open in another browser again. Your settings are kept, in case you reinstall." =>
             "Désinstaller Swivurl\u00A0?\n\nLes liens s’ouvriront de nouveau dans un autre navigateur. Vos paramètres sont conservés au cas où vous le réinstalleriez.",
         "Swivurl was uninstalled. Choose another default browser in Windows Settings if it asks." =>
-            "Swivurl a été désinstallé. Choisissez un autre navigateur par défaut dans les Paramètres Windows si on vous le demande.",
+            "Swivurl a été désinstallé. Choisissez un autre navigateur par défaut dans les Paramètres Windows si Windows vous le demande.",
         "Swivurl is not running and could not be started." =>
             "Swivurl n’est pas en cours d’exécution et n’a pas pu démarrer.",
         "Swivurl could not find any browser to open this link." =>

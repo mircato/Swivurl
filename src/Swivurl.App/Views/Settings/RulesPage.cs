@@ -50,7 +50,7 @@ internal static class RulesPage
         var s = w.Settings;
         var browser = s.Browsers.FirstOrDefault(b => b.Id == rule.TargetBrowserId);
         string target = browser is null ? T("missing browser", "متصفح غير موجود") : browser.Name;
-        if (rule.OpenPrivate) target += T(" (private)", " (خاص)");
+        if (rule.OpenPrivate) target += T(" (private)", " (نافذة خاصة)");
 
         var description = Ui.Column(2);
         bool named = !string.IsNullOrWhiteSpace(rule.Name);
@@ -89,12 +89,12 @@ internal static class RulesPage
         string text = step.Kind switch
         {
             RouteStepKind.NoLink => T("No link given.", "لم يُكتب رابط."),
-            RouteStepKind.LocalPage => T("A page on this PC; the picker asks.", "صفحة على هذا الجهاز؛ تسأل نافذة الاختيار."),
+            RouteStepKind.LocalPage => T("A page on this PC; the picker asks.", "صفحة على هذا الجهاز. ستظهر نافذة الاختيار."),
             RouteStepKind.Rewritten => T($"Changed by \"{name}\":", $"غيّرته القاعدة \"{name}\":"),
             RouteStepKind.Unwrapped => T($"Redirect by {name} skipped; the real link:", $"تم تخطي تحويل {name}؛ الرابط الحقيقي:"),
             RouteStepKind.ScannerKept => T($"Checked by {name}: it opens through the check, rules look at:",
-                                           $"يفحصه {name}: يُفتح عبر الفحص، والقواعد تنظر إلى:"),
-            RouteStepKind.NotWeb => T("Not a web link; the picker asks.", "ليس رابط ويب؛ تسأل نافذة الاختيار."),
+                                           $"يُفتح الرابط عبر {name} لفحصه، وتُطبَّق القواعد على العنوان:"),
+            RouteStepKind.NotWeb => T("Not a web link; the picker asks.", "ليس رابط ويب. ستظهر نافذة الاختيار."),
             RouteStepKind.TrackingRemoved => T("Tracking removed:", "أُزيل التتبع:"),
             RouteStepKind.FileRule => T($"File rule \"{name}\" opens it with:", $"قاعدة الملفات \"{name}\" تفتحه باستخدام:"),
             RouteStepKind.RuleBrowserMissing => T($"Rule \"{name}\" matches, but its browser is missing; checking the next rule.",
@@ -103,8 +103,8 @@ internal static class RulesPage
                 ? T($"Rule \"{name}\" opens {step.Detail} (private).", $"القاعدة \"{name}\" تفتح {step.Detail} (نافذة خاصة).")
                 : T($"Rule \"{name}\" opens {step.Detail}.", $"القاعدة \"{name}\" تفتح {step.Detail}."),
             RouteStepKind.RuleSuggests => T($"Rule \"{name}\" suggests {step.Detail}; the picker asks.",
-                                            $"القاعدة \"{name}\" تقترح {step.Detail}؛ تسأل نافذة الاختيار."),
-            _ => T("No rule matches; the picker asks.", "لا تنطبق أي قاعدة؛ تسأل نافذة الاختيار."),
+                                            $"القاعدة \"{name}\" تقترح {step.Detail}. ستظهر نافذة الاختيار."),
+            _ => T("No rule matches; the picker asks.", "لا تنطبق أي قاعدة. ستظهر نافذة الاختيار."),
         };
         var line = Ui.Text("• " + text, secondary: true, size: 12);
         line.TextWrapping = TextWrapping.Wrap;
@@ -123,7 +123,7 @@ internal static class RulesPage
         if (rule.SourceApps.Count > 0)
             parts.Add(T("from ", "من ") + string.Join(", ", rule.SourceApps.Select(SourceAppDetector.FriendlyName)));
         if (rule.Days == DayFilter.Workdays) parts.Add(T("workdays", "أيام العمل"));
-        if (rule.Days == DayFilter.Weekends) parts.Add(T("weekends", "العطلة"));
+        if (rule.Days == DayFilter.Weekends) parts.Add(T("weekends", "عطلة نهاية الأسبوع"));
         // One-sided windows too ("from 18:00"), so the card never hides a condition the rule has.
         if (rule.StartTime is not null || rule.EndTime is not null)
             parts.Add($"‎{rule.StartTime ?? "00:00"}–{rule.EndTime ?? "24:00"}‎");
@@ -170,7 +170,7 @@ internal static class RulesPage
 
             string outcome = plan.Action switch
             {
-                RouteAction.OpenInBrowser => T($"Opens in {plan.Browser!.Name}", $"يُفتح في {plan.Browser!.Name}") + (plan.OpenPrivate ? T(" (private)", " (خاص)") : ""),
+                RouteAction.OpenInBrowser => T($"Opens in {plan.Browser!.Name}", $"يُفتح في {plan.Browser!.Name}") + (plan.OpenPrivate ? T(" (private)", " (نافذة خاصة)") : ""),
                 RouteAction.OpenWithApp => T($"Opens with {Path.GetFileName(plan.FileRule!.AppPath)}", $"يُفتح باستخدام {Path.GetFileName(plan.FileRule!.AppPath)}"),
                 RouteAction.OpenExternal => T("Handed to Windows (app link)", "يُسلَّم إلى Windows (رابط تطبيق)"),
                 _ when plan.Browser is not null => T($"Shows the picker with {plan.Browser.Name} suggested", $"تظهر نافذة الاختيار مع اقتراح {plan.Browser.Name}"),
@@ -244,7 +244,7 @@ internal static class RulesPage
         var days = new ComboBox { Header = T("Days", "الأيام"), MinWidth = 200 };
         days.Items.Add(T("Any day", "أي يوم"));
         days.Items.Add(T("Workdays", "أيام العمل"));
-        days.Items.Add(T("Weekend", "العطلة"));
+        days.Items.Add(T("Weekend", "عطلة نهاية الأسبوع"));
         days.SelectedIndex = (int)rule.Days;
 
         // A rule may have only a start ("from 18:00") or only an end, written by hand or imported. The editor
@@ -278,7 +278,7 @@ internal static class RulesPage
         var catchAll = new TextBlock
         {
             Text = T("With no link and no apps, this rule catches every link and the rules below it never run.",
-                     "بدون رابط أو تطبيقات، ستلتقط هذه القاعدة كل الروابط ولن تعمل القواعد التي تحتها."),
+                     "بدون رابط وبدون تطبيقات، ستنطبق هذه القاعدة على كل الروابط ولن تعمل القواعد التي تليها."),
             FontSize = 12, TextWrapping = TextWrapping.Wrap, Style = Ui.Style("SwCautionText"), Visibility = Visibility.Collapsed,
         };
         form.Children.Insert(form.Children.IndexOf(patternError) + 1, catchAll);

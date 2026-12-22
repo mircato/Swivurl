@@ -126,7 +126,7 @@ public static partial class Strings
             "The download took too long." => T("The download took too long.", "استغرق التنزيل وقتًا طويلًا."),
             "The download stopped responding." => T("The download stopped responding.", "توقف التنزيل عن الاستجابة."),
             "The download is larger than the published file." => T("The download is larger than the published file.", "التنزيل أكبر من الملف المنشور."),
-            "The download does not match the published checksum." => T("The download does not match the published checksum.", "الملف الذي تم تنزيله لا يطابق الملف المنشور."),
+            "The download does not match the published checksum." => T("The download does not match the published checksum.", "الملف الذي تم تنزيله لا يطابق بصمة التحقق المنشورة."),
             "The release has no checksum to verify the download against." => T("The release has no checksum to verify the download against.", "لا يحتوي الإصدار على بصمة للتحقق من التنزيل."),
             "The installer is damaged: the program files are missing from it." => T("The installer is damaged: the program files are missing from it.", "ملف التثبيت تالف: ملفات البرنامج غير موجودة فيه."),
             _ => null,
@@ -165,7 +165,7 @@ public static partial class Strings
         if (changes.HasFlag(Swivurl.Core.Routing.LinkChanges.Unwrapped)) parts.Add(T("Redirect skipped", "تم تخطي التحويل"));
         if (changes.HasFlag(Swivurl.Core.Routing.LinkChanges.Scanned)) parts.Add(T("Opens through Safe Links", "يُفتح عبر Safe Links"));
         if (changes.HasFlag(Swivurl.Core.Routing.LinkChanges.TrackingRemoved)) parts.Add(T("Tracking removed", "أُزيل التتبع"));
-        if (changes.HasFlag(Swivurl.Core.Routing.LinkChanges.Rewritten)) parts.Add(T("Rewritten by a rule", "غيّرته قاعدة"));
+        if (changes.HasFlag(Swivurl.Core.Routing.LinkChanges.Rewritten)) parts.Add(T("Rewritten by a rule", "أعادت كتابته قاعدة"));
         return string.Join("  ·  ", parts);
     }
 
@@ -185,13 +185,13 @@ public static partial class Strings
     public static string NoBrowsers => T("No browsers found. Install a browser, then open Swivurl again.", "لم يتم العثور على متصفحات. ثبّت متصفحًا ثم افتح Swivurl مرة أخرى.");
     public static string ReadyTitle => T("Swivurl is running", "Swivurl يعمل الآن");
     public static string ReadyBody => T("Make Swivurl your default browser and every link you click will come here first.",
-                                        "اجعل Swivurl متصفحك الافتراضي، وسيمر عليه كل رابط تضغط عليه أولًا.");
+                                        "اجعل Swivurl متصفحك الافتراضي ليمر عليه أولًا كل رابط تضغط عليه.");
     public static string IsDefaultBody => T("Swivurl is your default browser. Click any link to choose where it opens.",
                                             "Swivurl هو متصفحك الافتراضي. اضغط على أي رابط لتختار أين يُفتح.");
     public static string SetDefault => T("Set as default browser", "تعيينه كمتصفح افتراضي");
     public static string SetDefaultNext => T("Now pick Swivurl in Windows Settings.", "اختر Swivurl الآن من إعدادات Windows.");
-    public static string LauncherMissing => T("Swivurl.exe was not found next to the app.", "لم يتم العثور على Swivurl.exe بجوار التطبيق.");
-    public static string OpenFailed(string name) => T($"Couldn't open {name}. Details are in the log.", $"تعذر فتح {name}. التفاصيل موجودة في السجل.");
+    public static string LauncherMissing => T("Swivurl.exe was not found next to the app.", "لم يتم العثور على Swivurl.exe في مجلد التطبيق.");
+    public static string OpenFailed(string name) => T($"Couldn't open {name}. Details are in the log.", $"تعذر فتح {name}. التفاصيل موجودة في السجل التقني.");
     public static string OpenSettings => T("Open settings", "فتح الإعدادات");
     public static string TrayOpen => T("Open Swivurl", "فتح Swivurl");
     public static string TrayExit => T("Exit", "خروج");

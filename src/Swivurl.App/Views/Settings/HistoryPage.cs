@@ -44,7 +44,7 @@ internal static class HistoryPage
             T("Stored only on this PC. Used to reopen links you closed by mistake.", "يُحفظ على هذا الجهاز فقط. مفيد لإعادة فتح رابط أغلقته بالخطأ."),
             "",
             Ui.Toggle(s.History.Enabled, on => { s.History.Enabled = on; w.Save(); })));
-        page.Children.Add(Ui.Card(T("Links to keep", "عدد الروابط المحفوظة"), null, "", max));
+        page.Children.Add(Ui.Card(T("Links to keep", "عدد الروابط المطلوب حفظها"), null, "", max));
 
         // All of the kept history, so search finds old links too; reading it is fast, building rows is not.
         var entries = w.Host.History.Read(Math.Max(s.History.MaxEntries, 1));
@@ -69,7 +69,7 @@ internal static class HistoryPage
             if (!w.Host.History.Clear())
             {
                 await w.ConfirmAsync(T("History not cleared", "لم يُمسح السجل"),
-                    T("The history file is in use. Try again in a moment.", "ملف السجل قيد الاستخدام. حاول مرة أخرى بعد قليل."), T("OK", "حسنًا"));
+                    T("The history file is in use. Try again in a moment.", "ملف السجل قيد الاستخدام. حاول مرة أخرى بعد قليل."), T("OK", "موافق"));
                 return;
             }
             w.Refresh();
@@ -123,7 +123,7 @@ internal static class HistoryPage
 
         int left = shown.Count - to;
         Button? more = null;
-        more = Ui.Button(T($"Show more ({left:N0} left)", $"عرض المزيد (متبقٍ {left:N0})"), () =>
+        more = Ui.Button(T($"Show more ({left:N0} left)", $"عرض المزيد (المتبقي {left:N0})"), () =>
         {
             list.Children.Remove(more);
             AddPage(w, list, shown, to);

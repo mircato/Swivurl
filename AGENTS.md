@@ -118,8 +118,9 @@ P/Invoke string parameter becomes `""`; use a small C# file (`dotnet run --file 
   461 tests pass.
 - Not checked by hand yet in the 2.1.0 work: a real Safe Links link from Outlook, clicking a browser in the
   copied-link strip, a copy from a real browser being skipped, a password manager's copy being ignored.
-- Languages (also for 2.1.0): de, es, fr, pt-BR, ru, tr and zh-Hans were translated by an AI and not yet reviewed by
-  native speakers. The owner sends the review file to other AIs and brings back corrections.
+- Languages (also for 2.1.0): de, es, fr, pt-BR, ru, tr and zh-Hans were translated by an AI. Gemini and ChatGPT
+  reviewed them and the Arabic, and the corrections worth taking are in; no native speaker has reviewed them yet.
+  Longer wordings were left out where they get cut off: the picker's "what changed" line, the rule editor's app box.
 - Still open from the third audit: links from New Outlook / Teams may come from `msedgewebview2` and show it
   as the source; needs checking on a machine with New Outlook before adding it to `CommandRelays`.
 - Tests that block threads (pipe, launcher) must not run many blocking senders on the thread pool: CI runners

@@ -38,28 +38,28 @@ internal static class LinksPage
         page.Children.Add(Ui.Card(
             T("Expand short links", "فك الروابط المختصرة"),
             T("Looks up where bit.ly, t.co and similar links lead, so your rules see the real site. Only the shortening service is contacted; it adds up to 2 seconds when it is slow.",
-              "يعرف إلى أين تؤدي روابط bit.ly وt.co وأمثالها، لتطابق قواعدك الموقع الحقيقي. لا يتم الاتصال إلا بخدمة الاختصار، وقد يضيف حتى ثانيتين إذا كانت بطيئة."),
+              "يعرف إلى أين تؤدي روابط bit.ly وt.co وأمثالها، لتُطبَّق قواعدك على الموقع الحقيقي. لا يتم الاتصال إلا بخدمة الاختصار، وقد يتأخر فتح الرابط حتى ثانيتين إذا كانت بطيئة."),
             "",
             Ui.Toggle(s.General.ExpandShortLinks, on => { s.General.ExpandShortLinks = on; w.Save(); })));
 
         page.Children.Add(Ui.Card(
             T("Skip redirect links", "تخطي روابط التحويل"),
             T("Google, Facebook, YouTube and similar redirects open the real site directly, read from the link itself. Microsoft Safe Links keeps its check; your rules still see the real site.",
-              "روابط التحويل من Google وFacebook وYouTube وأمثالها تفتح الموقع الحقيقي مباشرة، ويُقرأ من الرابط نفسه. يبقى فحص Microsoft Safe Links كما هو، وترى قواعدك الموقع الحقيقي."),
+              "روابط التحويل من Google وFacebook وYouTube وأمثالها تفتح الموقع الحقيقي مباشرة، وعنوانه يُقرأ من الرابط نفسه. يبقى فحص Microsoft Safe Links كما هو، وتُطبَّق قواعدك على الموقع الحقيقي."),
             "\uE8AB",
             Ui.Toggle(s.General.UnwrapRedirects, on => { s.General.UnwrapRedirects = on; w.Save(); })));
 
         var fromBrowsers = Ui.Card(
-            T("Also for links copied in a browser", "وللروابط المنسوخة داخل متصفح أيضًا"),
+            T("Also for links copied in a browser", "للروابط المنسوخة داخل متصفح أيضًا"),
             T("Show the bar when you copy a link inside a browser too, to open it in another one.",
               "أظهر الشريط أيضًا عند نسخ رابط داخل متصفح، لفتحه في متصفح آخر."),
             "\uE737",
             Ui.Toggle(s.General.OfferCopiedLinksFromBrowsers, on => { s.General.OfferCopiedLinksFromBrowsers = on; w.Save(); }));
         fromBrowsers.IsEnabled = s.General.OfferCopiedLinks;
         page.Children.Add(Ui.Card(
-            T("Offer to open copied links", "عرض فتح الروابط المنسوخة"),
+            T("Offer to open copied links", "اقتراح فتح الروابط المنسوخة"),
             T("After you copy a link, a small bar in the corner of the screen opens it in the browser you click. Works while Swivurl runs in the tray; copies from password managers are ignored.",
-              "بعد نسخ رابط، يظهر شريط صغير في زاوية الشاشة يفتحه في المتصفح الذي تضغط عليه. يعمل أثناء تشغيل Swivurl في شريط المهام، ويتجاهل ما يُنسخ من مديري كلمات المرور."),
+              "بعد نسخ رابط، يظهر شريط صغير في زاوية الشاشة يفتحه في المتصفح الذي تضغط عليه. يعمل أثناء تشغيل Swivurl في منطقة الإشعارات، ويتجاهل ما يُنسخ من مديري كلمات المرور."),
             "\uE8C8",
             Ui.Toggle(s.General.OfferCopiedLinks, on => { s.General.OfferCopiedLinks = on; fromBrowsers.IsEnabled = on; w.Save(); })));
         page.Children.Add(fromBrowsers);
@@ -75,7 +75,8 @@ internal static class LinksPage
         [
             T("Zoom → desktop app", "Zoom ← تطبيق سطح المكتب"),
             T("Teams meeting → desktop app", "اجتماع Teams ← تطبيق سطح المكتب"),
-            T("Reddit → old.reddit.com", "Reddit ← old.reddit.com"),
+            // Only Latin words, so this one runs left to right in Arabic too, arrow included.
+            T("Reddit → old.reddit.com", "Reddit → old.reddit.com"),
         ];
         var templateRules = UrlRewriter.Templates();
         for (int i = 0; i < templateRules.Count; i++)
@@ -189,7 +190,7 @@ internal static class LinksPage
                 var test = new RewriteRule { Pattern = pattern.Text, Replacement = replacement.Text };
                 var result = UrlRewriter.Rewrite(sample.Text.Trim(), new[] { test });
                 output.Text = result.Rule is null
-                    ? T("No change (no match, or the result is not allowed)", "بدون تغيير (لا تطابق، أو النتيجة غير مسموحة)")
+                    ? T("No change (no match, or the result is not allowed)", "بدون تغيير (لا تطابق، أو النتيجة غير مسموح بها)")
                     : $"{LtrArrow} {result.Url}";
             }
         }
