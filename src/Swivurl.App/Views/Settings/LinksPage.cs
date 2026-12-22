@@ -167,7 +167,7 @@ internal static class LinksPage
     {
         var name = Ui.TextBox(T("Name", "الاسم"), rule.Name, Optional);
         var pattern = Ui.TextBox(T("Pattern (regular expression)", "النمط (تعبير نمطي)"), rule.Pattern, @"^https?://(www\.)?example\.com/(.*)$", ltr: true);
-        var replacement = Ui.TextBox(T("Replace with ($1, $2 … are the groups)", "الاستبدال بـ ($1، $2 … هي المجموعات)"), rule.Replacement, "https://example.org/$2", ltr: true);
+        var replacement = Ui.TextBox(T("Replace with ($1, $2 … are the groups)", $"الاستبدال بـ ({Ltr("$1, $2 …")} هي المجموعات)"), rule.Replacement, "https://example.org/$2", ltr: true);
         var sample = Ui.TextBox(T("Try it", "جرّبه"), "", "https://www.example.com/page", ltr: true);
         var output = Ui.Ltr("");
         output.TextWrapping = TextWrapping.Wrap;
@@ -225,7 +225,7 @@ internal static class LinksPage
         // "*" or "." name no file type: the rule would never be used, so say so instead of saving it.
         var typeProblem = new TextBlock
         {
-            Text = T("Write file types like .pdf or docx.", "اكتب أنواع الملفات مثل .pdf أو docx."),
+            Text = T("Write file types like .pdf or docx.", $"اكتب أنواع الملفات مثل {Ltr(".pdf")} أو {Ltr("docx")}."),
             FontSize = 12, TextWrapping = TextWrapping.Wrap, Style = Ui.Style("SwCriticalText"), Visibility = Visibility.Collapsed,
         };
         form.Children.Insert(form.Children.IndexOf(extensions) + 1, typeProblem);

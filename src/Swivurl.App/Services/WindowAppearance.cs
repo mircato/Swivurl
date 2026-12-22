@@ -21,6 +21,8 @@ public static class WindowAppearance
         // "Same as Windows" is set explicitly too: the app's own idea of the system theme is read once at
         // start, so switching Windows between light and dark left open windows half in the old theme.
         root.RequestedTheme = dark ? ElementTheme.Dark : ElementTheme.Light;
+        // Else the minimize and close buttons follow Windows: white on white with a light Swivurl in a dark Windows.
+        window.AppWindow.TitleBar.PreferredTheme = dark ? Microsoft.UI.Windowing.TitleBarTheme.Dark : Microsoft.UI.Windowing.TitleBarTheme.Light;
 
         // Reuse the current backdrop when it already matches: replacing it makes the window flash.
         window.SystemBackdrop = appearance.Backdrop switch

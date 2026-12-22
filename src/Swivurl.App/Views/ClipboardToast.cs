@@ -24,7 +24,7 @@ internal sealed partial class ClipboardToast : Window
 
     private readonly AppHost _host;
     private readonly nint _hwnd;
-    private readonly Grid _root = new() { Padding = new Thickness(14, 8, 8, 8), ColumnSpacing = 10 };
+    private readonly Grid _root = new() { Padding = new Thickness(14, 4, 8, 4), ColumnSpacing = 10 };
     private readonly TextBlock _hostText = new() { FontSize = 14, FontWeight = Microsoft.UI.Text.FontWeights.SemiBold, TextTrimming = TextTrimming.CharacterEllipsis, TextReadingOrder = TextReadingOrder.DetectFromContent };
     private readonly TextBlock _detail = new() { FontSize = 11, TextTrimming = TextTrimming.CharacterEllipsis, MaxLines = 1, FlowDirection = FlowDirection.LeftToRight };
     private readonly StackPanel _browsers = new() { Orientation = Orientation.Horizontal, Spacing = 2, VerticalAlignment = VerticalAlignment.Center };
@@ -126,9 +126,8 @@ internal sealed partial class ClipboardToast : Window
         var plan = RoutePlanner.Plan(url, RouteContext.Create(source, settings.General.WeekendDays), settings, applyRewrites: false);
         string shown = settings.General.UnwrapRedirects ? RedirectUnwrapper.Target(plan.Url) : plan.Url;
         _hostText.Text = Uri.TryCreate(shown, UriKind.Absolute, out var uri) ? RememberedSites.HostOf(uri) : shown;
-        _detail.Text = shown;
         _detail.Opacity = 1;
-        ToolTipService.SetToolTip(_detail, shown);
+        ShowDetail(shown, isMessage: false);
 
         FillBrowsers(plan.Browser?.Id);
         ToolTipService.SetToolTip(_more, MoreChoices);
@@ -191,8 +190,22 @@ internal sealed partial class ClipboardToast : Window
             Hide();
             return;
         }
-        _detail.Text = OpenFailed(name);
+        ShowDetail(OpenFailed(name), isMessage: true);
         Restart(AfterPointerLeaves);
+    }
+
+    /// <summary>
+    /// The link on one line under its site, or a message in the place of both: beside the browser buttons
+    /// one line has no room for a sentence with a browser's name in it.
+    /// </summary>
+    private void ShowDetail(string text, bool isMessage)
+    {
+        _hostText.Visibility = isMessage ? Visibility.Collapsed : Visibility.Visible;
+        _detail.TextWrapping = isMessage ? TextWrapping.Wrap : TextWrapping.NoWrap;
+        _detail.MaxLines = isMessage ? 3 : 1;
+        _detail.FlowDirection = isMessage && IsRightToLeft ? FlowDirection.RightToLeft : FlowDirection.LeftToRight;
+        _detail.Text = text;
+        ToolTipService.SetToolTip(_detail, text);
     }
 
     public void Hide()

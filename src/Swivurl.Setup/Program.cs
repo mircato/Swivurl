@@ -31,6 +31,10 @@ internal static class Program
             return 2;
         }
 
+        // In the language chosen in Swivurl when it is already set up here, else in Windows'.
+        if (Swivurl.Core.Storage.SettingsStore.Default.Exists)
+            NativeDialog.Language = Swivurl.Core.Storage.SettingsStore.Default.Load().Appearance.Language;
+
         if (!quiet && !update && RunSetupWindow(payload) is { } windowResult)
             return windowResult;
         payload.Position = 0;
@@ -59,7 +63,10 @@ internal static class Program
         catch (Exception ex)
         {
             Log.Error("Setup failed", ex);
-            if (!quiet) Error(T($"Swivurl could not be installed.\n\n{ex.Message}", $"تعذر تثبيت Swivurl.\n\n{ex.Message}"));
+            string reason = SystemErrors.Describe(ex);
+            string message = T($"Swivurl could not be installed.\n\n{reason}", $"تعذر تثبيت Swivurl.\n\n{reason}");
+            if (update) ShowUpdateError(payload, message);
+            else if (!quiet) Error(message); // the setup window did not run, so neither would a message window
             if (update) StartApp(installer, "--settings about"); // the updater closed it; bring back whatever is there
             return 3;
         }
@@ -77,14 +84,12 @@ internal static class Program
     /// </summary>
     private static int? RunSetupWindow(Stream payload)
     {
-        string temp = Path.Combine(Path.GetTempPath(), "SwivurlSetup-" + Guid.NewGuid().ToString("N")[..8]);
-        try
+        return WithUnpackedApp<int?>(payload, app =>
         {
-            System.IO.Compression.ZipFile.ExtractToDirectory(payload, temp);
-            using var process = Process.Start(new ProcessStartInfo(Path.Combine(temp, Installer.AppExe), "--setup")
+            using var process = Process.Start(new ProcessStartInfo(app, "--setup")
             {
                 UseShellExecute = false,
-                WorkingDirectory = temp,
+                WorkingDirectory = Path.GetDirectoryName(app),
             });
             if (process is null)
                 return null;
@@ -92,11 +97,38 @@ internal static class Program
             int code = process.ExitCode;
             Log.Info($"Setup window exited with {code}");
             return code is 0 or 1 or 3 ? code : null; // anything else is a crash: use the dialogs instead
+        });
+    }
+
+    /// <summary>
+    /// In the look of the app, from this setup's own copy of it: the installed one may be half replaced.
+    /// When it cannot be unpacked (a full disk, say), a Windows dialog.
+    /// </summary>
+    private static void ShowUpdateError(Stream payload, string message)
+    {
+        payload.Position = 0;
+        bool shown = WithUnpackedApp(payload, app =>
+        {
+            AppDialog.Show(app, AppDialog.Error, message);
+            return true;
+        });
+        if (!shown)
+            Error(message);
+    }
+
+    /// <summary>Runs <paramref name="use"/> with the app unpacked into a temporary folder; default when that failed.</summary>
+    private static TResult? WithUnpackedApp<TResult>(Stream payload, Func<string, TResult> use)
+    {
+        string temp = Path.Combine(Path.GetTempPath(), "SwivurlSetup-" + Guid.NewGuid().ToString("N")[..8]);
+        try
+        {
+            System.IO.Compression.ZipFile.ExtractToDirectory(payload, temp);
+            return use(Path.Combine(temp, Installer.AppExe));
         }
         catch (Exception ex) when (ex is IOException or UnauthorizedAccessException or InvalidDataException or System.ComponentModel.Win32Exception)
         {
-            Log.Error("Setup window could not start", ex);
-            return null;
+            Log.Error("The unpacked program could not start", ex);
+            return default;
         }
         finally
         {

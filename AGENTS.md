@@ -53,7 +53,8 @@ Environment variables:
 - `SWIVURL_CAPTURE*`: dev screenshots of the picker/settings (README images, `build/readme_images.py`).
 
 App switches: `--open <url>`, `--original <url>`, `--source <app>`, `--suggest <browserId>`, `--private`,
-`--settings [page]` (pages: general, browsers, rules, links, history, appearance, about), `--tray`.
+`--settings [page]` (pages: general, browsers, rules, links, history, appearance, about), `--tray`;
+on their own, without the app: `--setup` (the installer's window), `--message uninstall|info|error <text>`.
 Launcher: `Swivurl.exe <url>`, `--uninstall`.
 
 Driving the UI in tests: when the test window is in front, background clicks are refused; UI Automation
@@ -68,7 +69,7 @@ P/Invoke string parameter becomes `""`; use a small C# file (`dotnet run --file 
   `Strings.Settings.cs`), and translated into the other languages (de, es, fr, pt-BR, ru, tr, zh-Hans):
   - App texts: `src/Swivurl.App/Languages/<code>.json`, looked up by the English text; values are `{0}`, `{1}` in
     the order of the English string. Changing an English text means changing its key in every file.
-  - Launcher and setup message boxes (`NativeDialog.T`): `src/Swivurl.Core/Platform/DialogTexts.cs`.
+  - Launcher and setup messages (`NativeDialog.T`): `src/Swivurl.Core/Platform/DialogTexts.cs`. The first paragraph is the heading.
   - Numbers with a word: `Counted(n, "link", "links", Ar(...))`, key `"{0} links"`, with forms
     (`one`, `few`, `many`, `other`) where the language has them. If a whole sentence depends on a number, `T(..., count: n)`.
   - If the English string has values, the Arabic one must be interpolated too (else the wrong `T` is chosen; a test checks).
@@ -82,6 +83,9 @@ P/Invoke string parameter becomes `""`; use a small C# file (`dotnet run --file 
   - Long languages: check the picker's "what changed" line and text-box placeholders, which cut off instead of wrapping.
 - Messages from Core are data (enums/records such as `RouteStep`, `SkippedItem`); the app words them.
   Exception text shown to users goes through `Strings.Reason(ex)`.
+- Launcher and setup messages: `AppDialog.Show` shows them in a window of the app (`MessageWindow`) and falls back to
+  `NativeDialog` (Windows' TaskDialog, then a message box). Messages that say the app cannot start use `NativeDialog`
+  directly. Error details there go through `SystemErrors.Describe`: those two programs are built without .NET's texts.
 - In Arabic, links, paths and key names stay left to right: `Ui.Ltr(...)` for blocks, `Strings.Ltr(...)`
   (U+200E marks) inside sentences, `LtrArrow` inside left-to-right text.
 - Theme brushes built in code use `Ui.Themed<T>(...)` ({ThemeResource} via XamlReader), not
@@ -115,7 +119,7 @@ P/Invoke string parameter becomes `""`; use a small C# file (`dotnet run --file 
   user's browser list). The strip sits in the bottom corner (bottom-left in Arabic), never takes focus,
   and opens through `AppHost.OpenCopied` (redirects skipped, tracking removed, no rewrites).
 - v2.0.2 carries the fixes from two external audits (Codex and Gemini); v2.0.3 those of a third full audit.
-  461 tests pass.
+  467 tests pass.
 - Not checked by hand yet in the 2.1.0 work: a real Safe Links link from Outlook, clicking a browser in the
   copied-link strip, a copy from a real browser being skipped, a password manager's copy being ignored.
 - Languages (also for 2.1.0): de, es, fr, pt-BR, ru, tr and zh-Hans were translated by an AI. Gemini and ChatGPT

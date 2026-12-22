@@ -19,7 +19,7 @@ internal static class AboutPage
         string version = typeof(AboutPage).Assembly.GetCustomAttribute<AssemblyInformationalVersionAttribute>()?.InformationalVersion.Split('+')[0] ?? "?";
 
         page.Children.Add(Ui.Card("Swivurl",
-            T($"Version {version}  ·  .NET {Environment.Version}  ·  WinUI 3", $"الإصدار {version}  ·  .NET {Environment.Version}  ·  WinUI 3"),
+            T($"Version {version}  ·  .NET {Environment.Version}  ·  WinUI 3", $"الإصدار {version}  ·  {Ltr($".NET {Environment.Version}")}  ·  WinUI 3"),
             ""));
 
         if (UpdateChecker.IsAvailable)

@@ -200,4 +200,21 @@ public partial class LocalizationTests
         Assert.Equal($"from {app} ({left:N0} left){none}", text.ToString());
         Assert.Equal("1.234 {x} { aus Outlook {1}", text.Fill("{1} {x} { aus {0}", CultureInfo.GetCultureInfo("de-DE")));
     }
+
+    [Theory]
+    [InlineData("Uninstall?\n\nLinks will open elsewhere.\n\nSettings stay.", "Uninstall?", "Links will open elsewhere.\n\nSettings stay.")]
+    [InlineData("No browser was found.", "No browser was found.", null)]
+    public void A_dialog_text_starts_with_its_heading(string text, string title, string? details) =>
+        Assert.Equal((title, details), NativeDialog.Split(text));
+
+    [Fact]
+    public void Every_question_and_result_has_a_heading_of_its_own_in_every_language()
+    {
+        foreach (var text in SourceTexts.Dialogs.Where(t => t.English.Contains("\n\n")))
+            foreach (var language in UiLanguages.All.Where(l => DialogTexts.Find(l.Code, text.English) is not null))
+            {
+                var translated = NativeDialog.Split(DialogTexts.Find(language.Code, text.English)!);
+                Assert.True(translated.Details is not null && translated.Title.Length < 60, $"{language.Code}: {translated.Title}");
+            }
+    }
 }

@@ -20,6 +20,7 @@ namespace Swivurl.Launcher;
 internal static partial class Program
 {
     private const string AppExeName = "Swivurl.App.exe";
+    private static readonly string AppPath = Path.Combine(AppContext.BaseDirectory, AppExeName);
 
     private static int Main(string[] args)
     {
@@ -31,7 +32,7 @@ internal static partial class Program
         catch (Exception ex)
         {
             Log.Error("Launcher crashed", ex);
-            ShowError(NativeDialog.T("Swivurl could not open this link.", "تعذّر على Swivurl فتح هذا الرابط.") + Details(ex.Message));
+            AppDialog.Show(AppPath, AppDialog.Error, NativeDialog.T("Swivurl could not open this link.", "تعذّر على Swivurl فتح هذا الرابط.") + Details(SystemErrors.Describe(ex)));
             return 1;
         }
     }
@@ -118,7 +119,7 @@ internal static partial class Program
         var installer = Installer.ForCurrentUser();
         // In the language chosen in Swivurl, like every other message (Load never throws: defaults if unreadable).
         NativeDialog.Language = SettingsStore.Default.Load().Appearance.Language;
-        if (!quiet && !NativeDialog.Confirm(NativeDialog.T(
+        if (!quiet && !AppDialog.Show(AppPath, AppDialog.Uninstall, NativeDialog.T(
                 "Uninstall Swivurl?\n\nLinks will open in another browser again. Your settings are kept, in case you reinstall.",
                 "هل تريد إلغاء تثبيت Swivurl؟\n\nستُفتح الروابط من جديد في متصفح آخر. ستبقى إعداداتك في حال أعدت التثبيت.")))
             return 1;
@@ -133,9 +134,10 @@ internal static partial class Program
         installer.RemoveEntries();
 
         if (!quiet)
-            NativeDialog.Info(NativeDialog.T(
-                "Swivurl was uninstalled. Choose another default browser in Windows Settings if it asks.",
-                "تم إلغاء تثبيت Swivurl. اختر متصفحًا افتراضيًا آخر من إعدادات Windows إذا طُلب منك."));
+            // The files are still there: the window runs from the folder, which goes last.
+            AppDialog.Show(AppPath, AppDialog.Info, NativeDialog.T(
+                "Swivurl was uninstalled.\n\nChoose another default browser in Windows Settings if it asks.",
+                "تم إلغاء تثبيت Swivurl.\n\nاختر متصفحًا افتراضيًا آخر من إعدادات Windows إذا طُلب منك."));
 
         // Last, right before exiting: this program runs from the folder, which cannot go while it is open.
         installer.ScheduleFolderRemoval();
@@ -144,14 +146,13 @@ internal static partial class Program
 
     private static bool TryStartApp(LaunchRequest request)
     {
-        string appPath = Path.Combine(AppContext.BaseDirectory, AppExeName);
-        if (!File.Exists(appPath))
+        if (!File.Exists(AppPath))
         {
             Log.Warn($"{AppExeName} not found next to the launcher");
             return false;
         }
 
-        var psi = new ProcessStartInfo(appPath) { UseShellExecute = false, WorkingDirectory = AppContext.BaseDirectory };
+        var psi = new ProcessStartInfo(AppPath) { UseShellExecute = false, WorkingDirectory = AppContext.BaseDirectory };
         if (request.Url is not null)
         {
             psi.ArgumentList.Add("--open");
@@ -268,11 +269,11 @@ internal static partial class Program
                 last = ex;
             }
         }
-        ShowError(NativeDialog.T("Swivurl could not open this link in any browser.", "تعذّر على Swivurl فتح هذا الرابط في أي متصفح.") + Details(last?.Message));
+        ShowError(NativeDialog.T("Swivurl could not open this link in any browser.", "تعذّر على Swivurl فتح هذا الرابط في أي متصفح.") + Details(last is null ? null : SystemErrors.Describe(last)));
         return false;
     }
 
-    /// <summary>Right to left in Arabic, like the rest of Swivurl's dialogs.</summary>
+    /// <summary>A Windows dialog, not the app's: these are shown exactly when the app could not be started.</summary>
     private static void ShowError(string message) => NativeDialog.Error(message);
 
     /// <summary>

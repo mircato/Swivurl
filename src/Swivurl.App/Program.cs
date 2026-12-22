@@ -2,6 +2,7 @@ using Microsoft.UI.Dispatching;
 using Microsoft.UI.Xaml;
 using Swivurl.Core.Diagnostics;
 using Swivurl.Core.Ipc;
+using Swivurl.Core.Platform;
 
 namespace Swivurl.App;
 
@@ -12,6 +13,8 @@ public static class Program
     {
         if (args is ["--setup", ..])
             return RunSetup();
+        if (args is [AppDialog.Switch, var kind, var text])
+            return RunMessage(kind, text);
 
         Log.Component = "app";
         var request = StartupArgs.Parse(args);
@@ -48,13 +51,26 @@ public static class Program
     private static int RunSetup()
     {
         Log.Component = "setup";
+        RunOnly(() => new Views.SetupWindow());
+        return Views.SetupWindow.Result;
+    }
+
+    /// <summary>A message from the launcher or the setup, next to a running Swivurl or without one.</summary>
+    private static int RunMessage(string kind, string text)
+    {
+        Log.Component = "message";
+        RunOnly(() => new Views.MessageWindow(kind, text));
+        return Views.MessageWindow.Result;
+    }
+
+    private static void RunOnly(Func<Window> window)
+    {
         WinRT.ComWrappersSupport.InitializeComWrappers();
         Application.Start(p =>
         {
             SynchronizationContext.SetSynchronizationContext(new DispatcherQueueSynchronizationContext(DispatcherQueue.GetForCurrentThread()));
-            _ = new App(new LaunchRequest(), setupMode: true);
+            _ = new App(new LaunchRequest(), window);
         });
-        return Views.SetupWindow.Result;
     }
 }
 

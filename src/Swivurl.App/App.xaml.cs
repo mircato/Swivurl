@@ -9,21 +9,22 @@ namespace Swivurl.App;
 public partial class App : Application
 {
     private readonly LaunchRequest _initialRequest;
-    private readonly bool _setupMode;
+    private readonly Func<Window>? _onlyWindow;
 
     public static AppHost Host { get; private set; } = null!;
 
-    public App(LaunchRequest initialRequest, bool setupMode = false)
+    /// <param name="onlyWindow">Shows just this window (the installer, a message) instead of starting the app.</param>
+    public App(LaunchRequest initialRequest, Func<Window>? onlyWindow = null)
     {
         _initialRequest = initialRequest;
-        _setupMode = setupMode;
+        _onlyWindow = onlyWindow;
         InitializeComponent();
         UnhandledException += (_, e) =>
         {
             Log.Error("Unhandled UI exception", e.Exception);
-            // The resident app stays up (links keep working; the failure is in the log). The installer
-            // must not: SwivurlSetup.exe falls back to its plain dialogs when this window fails.
-            e.Handled = !setupMode;
+            // The resident app stays up (links keep working; the failure is in the log). A window
+            // on its own must not: whoever started it falls back to a plain dialog when it fails.
+            e.Handled = onlyWindow is null;
         };
         AppDomain.CurrentDomain.UnhandledException += (_, e) => Log.Error("Unhandled exception", e.ExceptionObject as Exception);
         TaskScheduler.UnobservedTaskException += (_, e) =>
@@ -35,11 +36,11 @@ public partial class App : Application
 
     protected override void OnLaunched(LaunchActivatedEventArgs args)
     {
-        if (_setupMode)
+        if (_onlyWindow is not null)
         {
-            var setup = new Views.SetupWindow();
-            setup.Closed += (_, _) => Exit();
-            setup.Activate();
+            var window = _onlyWindow();
+            window.Closed += (_, _) => Exit();
+            window.Activate();
             return;
         }
         Host = new AppHost(DispatcherQueue.GetForCurrentThread());

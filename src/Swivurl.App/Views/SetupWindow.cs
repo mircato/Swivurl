@@ -1,16 +1,11 @@
 using System.Diagnostics;
 using System.Reflection;
-using Microsoft.UI.Windowing;
 using Microsoft.UI.Xaml;
 using Microsoft.UI.Xaml.Controls;
-using Microsoft.UI.Xaml.Media;
-using Microsoft.UI.Xaml.Media.Imaging;
-using Swivurl.App.Interop;
 using Swivurl.App.Services;
 using Swivurl.Core.Diagnostics;
 using Swivurl.Core.Platform;
 using Swivurl.Core.Storage;
-using Windows.Graphics;
 using static Swivurl.App.Services.Strings;
 
 namespace Swivurl.App.Views;
@@ -20,7 +15,7 @@ namespace Swivurl.App.Views;
 /// Swivurl.App.exe --setup from there, so this window looks like the app and costs no extra download.
 /// It installs from the folder it runs in. The result goes back to SwivurlSetup.exe as the exit code.
 /// </summary>
-internal sealed partial class SetupWindow : Window
+internal sealed partial class SetupWindow : DialogWindow
 {
     public const int Installed = 0, Cancelled = 1, Failed = 3;
 
@@ -30,9 +25,6 @@ internal sealed partial class SetupWindow : Window
     private readonly Installer _installer = Installer.ForCurrentUser();
     private readonly bool _upgrade, _reinstall;
     private readonly string _version;
-    private readonly Grid _root = new();
-    private readonly Grid _titleBar = new() { Height = 44 };
-    private readonly ContentControl _page = new() { HorizontalContentAlignment = HorizontalAlignment.Stretch, VerticalContentAlignment = VerticalAlignment.Stretch };
     private bool _busy;
 
     public SetupWindow()
@@ -41,43 +33,8 @@ internal sealed partial class SetupWindow : Window
         _version = typeof(SetupWindow).Assembly.GetCustomAttribute<AssemblyInformationalVersionAttribute>()?.InformationalVersion.Split('+')[0] ?? "?";
         _reinstall = _upgrade && _installer.InstalledVersion == _version;
 
-        var settings = SettingsStore.Default.Exists ? SettingsStore.Default.Load() : new Core.Models.Settings();
-        Strings.Apply(settings.Appearance.Language);
-
-        Title = T("Swivurl Setup", "تثبيت Swivurl");
-        string iconPath = Path.Combine(AppContext.BaseDirectory, "Assets", "Swivurl.ico");
-        var titleIcon = new Image { Width = 16, Height = 16, VerticalAlignment = VerticalAlignment.Center };
-        if (File.Exists(iconPath))
-        {
-            titleIcon.Source = new BitmapImage(new Uri(iconPath));
-            AppWindow.SetIcon(iconPath);
-        }
-        var titleRow = new StackPanel { Orientation = Orientation.Horizontal, Spacing = 12, VerticalAlignment = VerticalAlignment.Center };
-        titleRow.Children.Add(titleIcon);
-        titleRow.Children.Add(new TextBlock { Text = Title, FontSize = 12, VerticalAlignment = VerticalAlignment.Center });
-        _titleBar.Children.Add(titleRow);
-
-        _root.RowDefinitions.Add(new RowDefinition { Height = GridLength.Auto });
-        _root.RowDefinitions.Add(new RowDefinition { Height = new GridLength(1, GridUnitType.Star) });
-        _root.Children.Add(_titleBar);
-        Grid.SetRow(_page, 1);
-        _root.Children.Add(_page);
-        ApplyTo(_root);
-        Content = _root;
-
-        WindowFrame.SetRightToLeft(Microsoft.UI.Win32Interop.GetWindowFromWindowId(AppWindow.Id), Strings.IsRightToLeft);
-        ExtendsContentIntoTitleBar = true;
-        SetTitleBar(_titleBar);
-        if (AppWindow.Presenter is OverlappedPresenter presenter)
-        {
-            presenter.IsResizable = false;
-            presenter.IsMaximizable = false;
-        }
+        BuildFrame(T("Swivurl Setup", "تثبيت Swivurl"), 620, 520);
         AppWindow.Closing += (_, e) => e.Cancel = _busy; // the files are half copied; let it finish
-        WindowAppearance.Apply(this, _root, settings.Appearance);
-        PlaceCentered(620, 520);
-        Activated += (_, _) => UpdateTitleBarInsets();
-        AppWindow.Changed += (_, e) => { if (e.DidPositionChange || e.DidSizeChange) UpdateTitleBarInsets(); };
 
         ShowWelcome();
     }
@@ -240,73 +197,6 @@ internal sealed partial class SetupWindow : Window
         Show(body, close);
     }
 
-    // ---------------- building blocks ----------------
-
-    private void Show(UIElement body, params Button[] buttons)
-    {
-        var grid = new Grid { Padding = new Thickness(40, 8, 40, 28) };
-        grid.RowDefinitions.Add(new RowDefinition { Height = new GridLength(1, GridUnitType.Star) });
-        grid.RowDefinitions.Add(new RowDefinition { Height = GridLength.Auto });
-        grid.Children.Add(body);
-        var row = new StackPanel { Orientation = Orientation.Horizontal, Spacing = 8, HorizontalAlignment = HorizontalAlignment.Right };
-        foreach (var b in buttons)
-            row.Children.Add(b);
-        Grid.SetRow(row, 1);
-        grid.Children.Add(row);
-        _page.Content = grid;
-    }
-
-    private static UIElement Header(string title, string? subtitle, bool done = false, bool error = false)
-    {
-        var row = new Grid { ColumnSpacing = 20 };
-        row.ColumnDefinitions.Add(new ColumnDefinition { Width = GridLength.Auto });
-        row.ColumnDefinitions.Add(new ColumnDefinition { Width = new GridLength(1, GridUnitType.Star) });
-
-        var art = new Grid { Width = 88, Height = 88, VerticalAlignment = VerticalAlignment.Top };
-        string logo = Path.Combine(AppContext.BaseDirectory, "Assets", "Logo.png");
-        if (File.Exists(logo))
-            art.Children.Add(new Image { Source = new BitmapImage(new Uri(logo)), Width = 88, Height = 88 });
-        if (done || error)
-        {
-            var badge = Preferences.Ui.Themed<Border>("Border",
-                ("Background", error ? "SystemFillColorCriticalBrush" : "SystemFillColorSuccessBrush"),
-                ("BorderBrush", "SolidBackgroundFillColorBaseBrush"));
-            badge.Width = 34; badge.Height = 34; badge.CornerRadius = new CornerRadius(17);
-            badge.HorizontalAlignment = HorizontalAlignment.Right; badge.VerticalAlignment = VerticalAlignment.Bottom;
-            badge.Margin = new Thickness(0, 0, -8, -8);
-            badge.BorderThickness = new Thickness(3);
-            badge.Child = new FontIcon { Glyph = error ? "" : "", FontSize = 14, Foreground = new SolidColorBrush(Microsoft.UI.Colors.White) };
-            art.Children.Add(badge);
-        }
-        row.Children.Add(art);
-
-        var text = new StackPanel { Spacing = 6, VerticalAlignment = VerticalAlignment.Center };
-        text.Children.Add(new TextBlock { Text = title, Style = (Style)Application.Current.Resources["TitleTextBlockStyle"], TextWrapping = TextWrapping.Wrap });
-        if (subtitle is not null)
-            text.Children.Add(new TextBlock { Text = subtitle, Style = Secondary, TextWrapping = TextWrapping.Wrap });
-        Grid.SetColumn(text, 1);
-        row.Children.Add(text);
-        return row;
-    }
-
-    // Styles, not brushes looked up in code: a style's ThemeResource follows the theme chosen in Swivurl,
-    // a brush from Application.Current.Resources follows Windows' and clashes when the two differ.
-    private static Border Card(UIElement child) => new()
-    {
-        Child = child,
-        Padding = new Thickness(18, 14, 18, 14),
-        Style = Preferences.Ui.Style("SwCard"),
-    };
-
-    private static Button Accent(string text) => new()
-    {
-        Content = text,
-        MinWidth = 110,
-        Style = (Style)Application.Current.Resources["AccentButtonStyle"],
-    };
-
-    private static Style Secondary => Preferences.Ui.Style("SwSecondaryText");
-
     private void StartInstalledApp()
     {
         try { Process.Start(new ProcessStartInfo(_installer.AppPath) { UseShellExecute = false, WorkingDirectory = _installer.InstallDir })?.Dispose(); }
@@ -318,28 +208,6 @@ internal sealed partial class SetupWindow : Window
         Result = result;
         Close();
         Application.Current.Exit();
-    }
-
-    /// <summary>Keeps the title clear of the caption buttons, which stay on the right in Arabic too.</summary>
-    private void UpdateTitleBarInsets()
-    {
-        nint hwnd = Microsoft.UI.Win32Interop.GetWindowFromWindowId(AppWindow.Id);
-        double scale = Win32.GetDpiForWindow(hwnd) / 96.0;
-        if (scale <= 0) scale = 1;
-        // The caption buttons follow the frame: on the right, or on the left once it is mirrored for Arabic.
-        // Either way they are at the end of the title bar's own flow, where the padding goes.
-        double captions = Math.Max(AppWindow.TitleBar.RightInset, AppWindow.TitleBar.LeftInset) / scale;
-        _titleBar.Padding = new Thickness(16, 0, captions + 8, 0);
-    }
-
-    private void PlaceCentered(int widthDip, int heightDip)
-    {
-        nint hwnd = Microsoft.UI.Win32Interop.GetWindowFromWindowId(AppWindow.Id);
-        double scale = Win32.GetDpiForWindow(hwnd) / 96.0;
-        if (scale <= 0) scale = 1;
-        var work = DisplayArea.GetFromWindowId(AppWindow.Id, DisplayAreaFallback.Primary).WorkArea;
-        int w = (int)(widthDip * scale), h = (int)(heightDip * scale);
-        AppWindow.MoveAndResize(new RectInt32(work.X + (work.Width - w) / 2, work.Y + (work.Height - h) / 2, w, h));
     }
 
     /// <summary>Reports on the copying thread; the callback posts to the UI itself.</summary>

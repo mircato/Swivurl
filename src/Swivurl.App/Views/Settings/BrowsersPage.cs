@@ -150,11 +150,17 @@ internal static class BrowsersPage
         int match = profiles.FindIndex(p => p.Directory == browser.Profile);
         if (browser.Profile is null) profile.SelectedIndex = 0;
         else if (match >= 0) profile.SelectedIndex = match + 1;
-        else profile.Text = browser.Profile;
+        else
+        {
+            // Not found on this PC (a deleted profile, an imported browser): listed too, because text set
+            // before the box is on screen stays invisible until the box is clicked.
+            profile.Items.Add(browser.Profile);
+            profile.SelectedIndex = profile.Items.Count - 1;
+        }
 
-        var args = Ui.TextBox(T("Extra arguments", "معاملات إضافية"), browser.ExtraArguments, T("e.g. --new-window", "مثل --new-window"), ltr: true);
+        var args = Ui.TextBox(T("Extra arguments", "معاملات إضافية"), browser.ExtraArguments, T("e.g. --new-window", $"مثل {Ltr("--new-window")}"), ltr: true);
         var privateArg = Ui.TextBox(T("Private window argument", "معامل النافذة الخاصة"), browser.PrivateArgument,
-            BrowserKind.DefaultPrivateArgument(browser.ExecutablePath) ?? T("Needed for private windows, e.g. --incognito", "مطلوب للنوافذ الخاصة، مثل --incognito"), ltr: true);
+            BrowserKind.DefaultPrivateArgument(browser.ExecutablePath) ?? T("Needed for private windows, e.g. --incognito", $"مطلوب للنوافذ الخاصة، مثل {Ltr("--incognito")}"), ltr: true);
 
         var form = Ui.Column(12, name, path, profile, args, privateArg);
         form.MinWidth = 420;
@@ -188,7 +194,8 @@ internal static class BrowsersPage
         browser.Profile = profile.SelectedIndex switch
         {
             0 => null,
-            > 0 => profiles[profile.SelectedIndex - 1].Directory,
+            > 0 when profile.SelectedIndex <= profiles.Count => profiles[profile.SelectedIndex - 1].Directory,
+            > 0 => browser.Profile, // the one that is not on this PC
             _ => TypedProfile(profile.Text, profiles),
         };
         browser.ExtraArguments = string.IsNullOrWhiteSpace(args.Text) ? null : args.Text.Trim();

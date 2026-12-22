@@ -26,8 +26,8 @@ public static class DialogTexts
             "Swivurl konnte diesen Link nicht öffnen.",
         "Uninstall Swivurl?\n\nLinks will open in another browser again. Your settings are kept, in case you reinstall." =>
             "Swivurl deinstallieren?\n\nLinks werden wieder in einem anderen Browser geöffnet. Ihre Einstellungen bleiben erhalten, falls Sie es erneut installieren.",
-        "Swivurl was uninstalled. Choose another default browser in Windows Settings if it asks." =>
-            "Swivurl wurde deinstalliert. Wählen Sie in den Windows-Einstellungen einen anderen Standardbrowser, falls Windows danach fragt.",
+        "Swivurl was uninstalled.\n\nChoose another default browser in Windows Settings if it asks." =>
+            "Swivurl wurde deinstalliert.\n\nWählen Sie in den Windows-Einstellungen einen anderen Standardbrowser, falls Windows danach fragt.",
         "Swivurl is not running and could not be started." =>
             "Swivurl läuft nicht und konnte nicht gestartet werden.",
         "Swivurl could not find any browser to open this link." =>
@@ -51,8 +51,8 @@ public static class DialogTexts
             "Swivurl no ha podido abrir este enlace.",
         "Uninstall Swivurl?\n\nLinks will open in another browser again. Your settings are kept, in case you reinstall." =>
             "¿Desinstalar Swivurl?\n\nLos enlaces volverán a abrirse en otro navegador. Tu configuración se conserva por si lo vuelves a instalar.",
-        "Swivurl was uninstalled. Choose another default browser in Windows Settings if it asks." =>
-            "Swivurl se ha desinstalado. Elige otro navegador predeterminado en Configuración de Windows si se te pide.",
+        "Swivurl was uninstalled.\n\nChoose another default browser in Windows Settings if it asks." =>
+            "Swivurl se ha desinstalado.\n\nElige otro navegador predeterminado en Configuración de Windows si se te pide.",
         "Swivurl is not running and could not be started." =>
             "Swivurl no está en ejecución y no se ha podido iniciar.",
         "Swivurl could not find any browser to open this link." =>
@@ -76,8 +76,8 @@ public static class DialogTexts
             "Swivurl n’a pas pu ouvrir ce lien.",
         "Uninstall Swivurl?\n\nLinks will open in another browser again. Your settings are kept, in case you reinstall." =>
             "Désinstaller Swivurl\u00A0?\n\nLes liens s’ouvriront de nouveau dans un autre navigateur. Vos paramètres sont conservés au cas où vous le réinstalleriez.",
-        "Swivurl was uninstalled. Choose another default browser in Windows Settings if it asks." =>
-            "Swivurl a été désinstallé. Choisissez un autre navigateur par défaut dans les Paramètres Windows si Windows vous le demande.",
+        "Swivurl was uninstalled.\n\nChoose another default browser in Windows Settings if it asks." =>
+            "Swivurl a été désinstallé.\n\nChoisissez un autre navigateur par défaut dans les Paramètres Windows si Windows vous le demande.",
         "Swivurl is not running and could not be started." =>
             "Swivurl n’est pas en cours d’exécution et n’a pas pu démarrer.",
         "Swivurl could not find any browser to open this link." =>
@@ -101,8 +101,8 @@ public static class DialogTexts
             "O Swivurl não conseguiu abrir este link.",
         "Uninstall Swivurl?\n\nLinks will open in another browser again. Your settings are kept, in case you reinstall." =>
             "Desinstalar o Swivurl?\n\nOs links voltarão a abrir em outro navegador. Suas configurações são mantidas, caso você reinstale.",
-        "Swivurl was uninstalled. Choose another default browser in Windows Settings if it asks." =>
-            "O Swivurl foi desinstalado. Escolha outro navegador padrão nas Configurações do Windows, se for solicitado.",
+        "Swivurl was uninstalled.\n\nChoose another default browser in Windows Settings if it asks." =>
+            "O Swivurl foi desinstalado.\n\nEscolha outro navegador padrão nas Configurações do Windows, se for solicitado.",
         "Swivurl is not running and could not be started." =>
             "O Swivurl não está em execução e não pôde ser iniciado.",
         "Swivurl could not find any browser to open this link." =>
@@ -126,8 +126,8 @@ public static class DialogTexts
             "Swivurl не удалось открыть эту ссылку.",
         "Uninstall Swivurl?\n\nLinks will open in another browser again. Your settings are kept, in case you reinstall." =>
             "Удалить Swivurl?\n\nСсылки снова будут открываться в другом браузере. Настройки сохранятся на случай повторной установки.",
-        "Swivurl was uninstalled. Choose another default browser in Windows Settings if it asks." =>
-            "Swivurl удалён. Если Windows попросит, выберите другой браузер по умолчанию в параметрах Windows.",
+        "Swivurl was uninstalled.\n\nChoose another default browser in Windows Settings if it asks." =>
+            "Swivurl удалён.\n\nЕсли Windows попросит, выберите другой браузер по умолчанию в параметрах Windows.",
         "Swivurl is not running and could not be started." =>
             "Swivurl не запущен, и запустить его не удалось.",
         "Swivurl could not find any browser to open this link." =>
@@ -151,8 +151,8 @@ public static class DialogTexts
             "Swivurl bu bağlantıyı açamadı.",
         "Uninstall Swivurl?\n\nLinks will open in another browser again. Your settings are kept, in case you reinstall." =>
             "Swivurl kaldırılsın mı?\n\nBağlantılar yeniden başka bir tarayıcıda açılacak. Yeniden yüklerseniz diye ayarlarınız saklanır.",
-        "Swivurl was uninstalled. Choose another default browser in Windows Settings if it asks." =>
-            "Swivurl kaldırıldı. İstenirse Windows Ayarları'ndan başka bir varsayılan tarayıcı seçin.",
+        "Swivurl was uninstalled.\n\nChoose another default browser in Windows Settings if it asks." =>
+            "Swivurl kaldırıldı.\n\nİstenirse Windows Ayarları'ndan başka bir varsayılan tarayıcı seçin.",
         "Swivurl is not running and could not be started." =>
             "Swivurl çalışmıyor ve başlatılamadı.",
         "Swivurl could not find any browser to open this link." =>
@@ -176,8 +176,8 @@ public static class DialogTexts
             "Swivurl 无法打开此链接。",
         "Uninstall Swivurl?\n\nLinks will open in another browser again. Your settings are kept, in case you reinstall." =>
             "卸载 Swivurl？\n\n链接将重新在其他浏览器中打开。你的设置会保留，以便日后重新安装。",
-        "Swivurl was uninstalled. Choose another default browser in Windows Settings if it asks." =>
-            "Swivurl 已卸载。如果 Windows 询问，请在 Windows 设置中选择其他默认浏览器。",
+        "Swivurl was uninstalled.\n\nChoose another default browser in Windows Settings if it asks." =>
+            "Swivurl 已卸载。\n\n如果 Windows 询问，请在 Windows 设置中选择其他默认浏览器。",
         "Swivurl is not running and could not be started." =>
             "Swivurl 未运行，且无法启动。",
         "Swivurl could not find any browser to open this link." =>

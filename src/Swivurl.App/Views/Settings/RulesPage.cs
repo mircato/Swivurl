@@ -233,7 +233,7 @@ internal static class RulesPage
         var pattern = Ui.TextBox(T("Link", "الرابط"), rule.UrlPattern, "github.com", ltr: true);
         var kind = new ComboBox { Header = T("Match as", "طريقة المطابقة"), MinWidth = 260 };
         kind.Items.Add(T("Site or address (github.com, github.com/org)", "موقع أو عنوان (github.com، github.com/org)"));
-        kind.Items.Add(T("Wildcard (*.example.com/*)", "نمط بعلامة * (*.example.com/*)"));
+        kind.Items.Add(T("Wildcard (*.example.com/*)", $"نمط بعلامة * ({Ltr("*.example.com/*")})"));
         kind.Items.Add(T("Regular expression", "تعبير نمطي (Regex)"));
         kind.SelectedIndex = (int)rule.PatternKind;
         var patternError = new TextBlock { FontSize = 12, Style = Ui.Style("SwCriticalText"), TextWrapping = TextWrapping.Wrap, Visibility = Visibility.Collapsed };
