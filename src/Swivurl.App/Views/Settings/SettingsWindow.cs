@@ -132,7 +132,7 @@ internal sealed partial class SettingsWindow : Window
     public void Rebuild(string? page = null)
     {
         _building = true;
-        _root.FlowDirection = Flow;
+        ApplyTo(_root);
         Title = SettingsTitle;
         _titleText.Text = SettingsTitle;
         UpdateTitleBarInsets();
@@ -201,18 +201,22 @@ internal sealed partial class SettingsWindow : Window
 
     // ---------------- dialogs and pickers ----------------
 
-    public ContentDialog Dialog(string title, UIElement content, string primary) => new()
+    public ContentDialog Dialog(string title, UIElement content, string primary)
     {
-        XamlRoot = _root.XamlRoot,
-        Title = title,
-        Content = new ScrollViewer { Content = content, Padding = new Thickness(0, 0, 12, 0) },
-        PrimaryButtonText = primary,
-        CloseButtonText = Strings.Cancel,
-        DefaultButton = ContentDialogButton.Primary,
-        FlowDirection = Flow,
-        RequestedTheme = _root.ActualTheme,
-        Style = (Style)Application.Current.Resources["DefaultContentDialogStyle"],
-    };
+        var dialog = new ContentDialog
+        {
+            XamlRoot = _root.XamlRoot,
+            Title = title,
+            Content = new ScrollViewer { Content = content, Padding = new Thickness(0, 0, 12, 0) },
+            PrimaryButtonText = primary,
+            CloseButtonText = Strings.Cancel,
+            DefaultButton = ContentDialogButton.Primary,
+            RequestedTheme = _root.ActualTheme,
+            Style = (Style)Application.Current.Resources["DefaultContentDialogStyle"],
+        };
+        ApplyTo(dialog);
+        return dialog;
+    }
 
     public async Task<bool> ConfirmAsync(string title, string body, string primary)
     {

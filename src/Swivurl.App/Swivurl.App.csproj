@@ -19,7 +19,7 @@
     <PublishAot>true</PublishAot>
     <InvariantGlobalization>false</InvariantGlobalization>
     <!-- Only the languages Swivurl speaks, for .NET satellite assemblies. -->
-    <SatelliteResourceLanguages>en;ar</SatelliteResourceLanguages>
+    <SatelliteResourceLanguages>en;ar;de;es;fr;pt-BR;ru;tr;zh-Hans</SatelliteResourceLanguages>
     <!-- Runtime features Swivurl never uses, left out of the Native AOT build as in the launcher: smaller files. -->
     <EventSourceSupport>false</EventSourceSupport>
     <HttpActivityPropagationSupport>false</HttpActivityPropagationSupport>
@@ -37,6 +37,7 @@
     <ProjectReference Include="..\Swivurl.Core\Swivurl.Core.csproj" />
   </ItemGroup>
   <ItemGroup>
+    <EmbeddedResource Include="Languages\*.json" LogicalName="Languages/%(Filename).json" />
     <Content Include="Assets\Swivurl.ico" CopyToOutputDirectory="PreserveNewest" />
     <Content Include="Assets\Logo.png" CopyToOutputDirectory="PreserveNewest" />
   </ItemGroup>

@@ -26,9 +26,11 @@ internal static class BrowsersPage
                 int added = ProfileDetector.ForCurrentUser().AddProfileEntries(s.Browsers);
                 if (added > 0) w.Save();
                 w.Refresh();
+                string newProfiles = Counted(added, "profile", "profiles",
+                    Ar(added, "ملف شخصي واحد", "ملفين شخصيين", "ملفات شخصية", "ملفًا شخصيًا", "ملف شخصي"));
                 w.Notify(added > 0
-                    ? T($"Added {En(added, "profile", "profiles")}. Hide the ones you don't use.",
-                        $"تمت إضافة {Ar(added, "ملف شخصي واحد", "ملفين شخصيين", "ملفات شخصية", "ملفًا شخصيًا", "ملف شخصي")}. أخفِ ما لا تستخدمه.")
+                    ? T($"Added {newProfiles}. Hide the ones you don't use.",
+                        $"تمت إضافة {newProfiles}. أخفِ ما لا تستخدمه.")
                     : T("No new profiles found. Browsers with a single profile are not split.", "لا توجد ملفات شخصية جديدة. المتصفحات ذات الملف الواحد لا تُقسم."),
                     InfoBarSeverity.Informational);
             }, ""),
@@ -98,7 +100,7 @@ internal static class BrowsersPage
                 delete: canDelete ? async () =>
                 {
                     string warning = usedBy > 0
-                        ? T($" {Rules(usedBy)} use it and will stop working.", $" تستخدمه {Rules(usedBy)} وستتوقف عن العمل.")
+                        ? T($" {Rules(usedBy)} use it and will stop working.", $" تستخدمه {Rules(usedBy)} وستتوقف عن العمل.", count: usedBy)
                         : "";
                     if (!await w.ConfirmAsync(T($"Remove {browser.Name}?", $"إزالة {browser.Name}؟"),
                             T("It will no longer appear in Swivurl.", "لن يظهر في Swivurl بعد الآن.") + warning, Delete))

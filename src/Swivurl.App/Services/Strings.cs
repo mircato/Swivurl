@@ -1,17 +1,22 @@
 using System.Globalization;
 using Microsoft.UI.Xaml;
+using Swivurl.Core.Localization;
 
 namespace Swivurl.App.Services;
 
 /// <summary>
-/// UI text in English and Arabic. Kept in code rather than .resw so it works the same packaged or
-/// unpackaged and under Native AOT, and so both languages sit side by side for review.
+/// UI text. English and Arabic sit side by side in the code; the other languages are looked up by the English
+/// text in Languages/*.json, built into the program. Not .resw, so it works the same packaged or unpackaged and
+/// under Native AOT. A text without a translation is shown in English.
 /// </summary>
 public static partial class Strings
 {
-    private static bool _arabic;
+    private static UiLanguage _language = UiLanguages.English;
+    private static TranslationTable? _table; // null for English and Arabic, which are in the code
 
-    public static bool IsRightToLeft => _arabic;
+    private static bool Arabic => _language == UiLanguages.Arabic;
+
+    public static bool IsRightToLeft => _language.RightToLeft;
 
     /// <summary>"1 browser", "3 browsers".</summary>
     public static string En(int n, string one, string many) => n == 1 ? $"1 {one}" : $"{n} {many}";
@@ -34,22 +39,71 @@ public static partial class Strings
         return $"{n} {word}";
     }
 
-    public static string Links(int n) => T(En(n, "link", "links"), Ar(n, "رابط واحد", "رابطان", "روابط", "رابطًا", "رابط"));
-    // genitive: after a word like "استيراد", where two is "قاعدتين", not "قاعدتان".
-    public static string Rules(int n, bool genitive = false) =>
-        T(En(n, "rule", "rules"), Ar(n, "قاعدة واحدة", genitive ? "قاعدتين" : "قاعدتان", "قواعد", "قاعدةً", "قاعدة"));
-    public static string Browsers(int n, bool genitive = false) =>
-        T(En(n, "browser", "browsers"), Ar(n, "متصفح واحد", genitive ? "متصفحين" : "متصفحان", "متصفحات", "متصفحًا", "متصفح"));
-    public static FlowDirection Flow => _arabic ? FlowDirection.RightToLeft : FlowDirection.LeftToRight;
-
-    /// <param name="language">"system", "en" or "ar".</param>
-    public static void Apply(string? language)
+    /// <summary>
+    /// A number with its word, such as "3 links". Translations are looked up as "{0} links" and have a form for
+    /// each kind of number their language has.
+    /// </summary>
+    public static string Counted(int n, string one, string many, string ar)
     {
-        string code = language is null or "system" ? CultureInfo.CurrentUICulture.TwoLetterISOLanguageName : language;
-        _arabic = code.Equals("ar", StringComparison.OrdinalIgnoreCase);
+        if (Arabic) return ar;
+        return _table?.Find("{0} " + many, n) is { } text ? text.Replace("{0}", n.ToString(Culture)) : En(n, one, many);
     }
 
-    internal static string T(string en, string ar) => _arabic ? ar : en;
+    public static string Links(int n) => Counted(n, "link", "links", Ar(n, "رابط واحد", "رابطان", "روابط", "رابطًا", "رابط"));
+    // genitive: after a word like "استيراد", where two is "قاعدتين", not "قاعدتان".
+    public static string Rules(int n, bool genitive = false) =>
+        Counted(n, "rule", "rules", Ar(n, "قاعدة واحدة", genitive ? "قاعدتين" : "قاعدتان", "قواعد", "قاعدةً", "قاعدة"));
+    public static string Browsers(int n, bool genitive = false) =>
+        Counted(n, "browser", "browsers", Ar(n, "متصفح واحد", genitive ? "متصفحين" : "متصفحان", "متصفحات", "متصفحًا", "متصفح"));
+    public static FlowDirection Flow => IsRightToLeft ? FlowDirection.RightToLeft : FlowDirection.LeftToRight;
+
+    /// <summary>
+    /// Sets a window's or dialog's direction and, for Chinese, its language: without it Windows may draw
+    /// some characters the Japanese way.
+    /// </summary>
+    public static void ApplyTo(FrameworkElement root)
+    {
+        root.FlowDirection = Flow;
+        if (_language.Code.StartsWith("zh", StringComparison.Ordinal))
+            root.Language = _language.Code;
+        else
+            root.ClearValue(FrameworkElement.LanguageProperty);
+    }
+
+    /// <param name="language">"system" or a code from <see cref="UiLanguages"/>.</param>
+    public static void Apply(string? language)
+    {
+        _language = UiLanguages.Resolve(language, CultureInfo.CurrentUICulture.Name);
+        _table = Load(_language);
+    }
+
+    private static TranslationTable? Load(UiLanguage language)
+    {
+        using var file = typeof(Strings).Assembly.GetManifestResourceStream($"Languages/{language.Code}.json");
+        if (file is null)
+            return null;
+        try
+        {
+            using var bytes = new MemoryStream();
+            file.CopyTo(bytes);
+            return TranslationTable.Parse(bytes.GetBuffer().AsSpan(0, (int)bytes.Length), language);
+        }
+        catch (System.Text.Json.JsonException ex)
+        {
+            Core.Diagnostics.Log.Error($"The {language.Code} texts could not be read; showing English", ex);
+            return null;
+        }
+    }
+
+    internal static string T(string en, string ar) => Arabic ? ar : _table?.Find(en) ?? en;
+
+    /// <summary>For texts with values in them. Translations are looked up by the shape, such as "from {0}".</summary>
+    /// <param name="count">The number the whole sentence depends on, if its translations need forms for it.</param>
+    internal static string T(TextFormat en, TextFormat ar, int? count = null)
+    {
+        if (Arabic) return ar.ToString();
+        return _table?.Find(en.Shape, count) is { } text ? en.Fill(text, Culture) : en.ToString();
+    }
 
     /// <summary>
     /// Why something failed, in the user's language. Swivurl's own messages and the common system
@@ -58,31 +112,31 @@ public static partial class Strings
     /// </summary>
     public static string Reason(Exception ex)
     {
-        if (!_arabic)
+        if (_language == UiLanguages.English)
             return ex.Message;
         string m = ex.Message;
         if (m.StartsWith("This file comes from a newer Swivurl", StringComparison.Ordinal))
-            return "هذا الملف من إصدار أحدث من Swivurl. حدّث Swivurl أولًا.";
+            return T("This file comes from a newer Swivurl. Update Swivurl first.", "هذا الملف من إصدار أحدث من Swivurl. حدّث Swivurl أولًا.");
         if (m.StartsWith("The download is incomplete", StringComparison.Ordinal))
-            return "التنزيل غير مكتمل.";
+            return T("The download is incomplete.", "التنزيل غير مكتمل.");
         string? known = m switch
         {
-            "This is not a BrowserPicker settings file." => "هذا ليس ملف إعدادات BrowserPicker.",
-            "The file is empty." => "الملف فارغ.",
-            "The download took too long." => "استغرق التنزيل وقتًا طويلًا.",
-            "The download stopped responding." => "توقف التنزيل عن الاستجابة.",
-            "The download is larger than the published file." => "التنزيل أكبر من الملف المنشور.",
-            "The download does not match the published checksum." => "الملف الذي تم تنزيله لا يطابق الملف المنشور.",
-            "The release has no checksum to verify the download against." => "لا يحتوي الإصدار على بصمة للتحقق من التنزيل.",
-            "The installer is damaged: the program files are missing from it." => "ملف التثبيت تالف: ملفات البرنامج غير موجودة فيه.",
+            "This is not a BrowserPicker settings file." => T("This is not a BrowserPicker settings file.", "هذا ليس ملف إعدادات BrowserPicker."),
+            "The file is empty." => T("The file is empty.", "الملف فارغ."),
+            "The download took too long." => T("The download took too long.", "استغرق التنزيل وقتًا طويلًا."),
+            "The download stopped responding." => T("The download stopped responding.", "توقف التنزيل عن الاستجابة."),
+            "The download is larger than the published file." => T("The download is larger than the published file.", "التنزيل أكبر من الملف المنشور."),
+            "The download does not match the published checksum." => T("The download does not match the published checksum.", "الملف الذي تم تنزيله لا يطابق الملف المنشور."),
+            "The release has no checksum to verify the download against." => T("The release has no checksum to verify the download against.", "لا يحتوي الإصدار على بصمة للتحقق من التنزيل."),
+            "The installer is damaged: the program files are missing from it." => T("The installer is damaged: the program files are missing from it.", "ملف التثبيت تالف: ملفات البرنامج غير موجودة فيه."),
             _ => null,
         };
         return known ?? ex switch
         {
-            UnauthorizedAccessException or System.Security.SecurityException => "تم رفض الوصول.",
-            System.Net.Http.HttpRequestException => "تعذّر الاتصال بالإنترنت أو بـ GitHub.",
-            OperationCanceledException => "انتهت المهلة.",
-            System.Text.Json.JsonException => "الملف ليس بصيغة صحيحة.",
+            UnauthorizedAccessException or System.Security.SecurityException => T("Access was denied.", "تم رفض الوصول."),
+            System.Net.Http.HttpRequestException => T("Could not connect to the internet or to GitHub.", "تعذّر الاتصال بالإنترنت أو بـ GitHub."),
+            OperationCanceledException => T("It took too long.", "انتهت المهلة."),
+            System.Text.Json.JsonException => T("The file is not in the right format.", "الملف ليس بصيغة صحيحة."),
             _ => m,
         };
     }
@@ -90,8 +144,7 @@ public static partial class Strings
     public static string FromApp(string app) => T($"from {app}", $"من {app}");
     public static string SavedAfterAll => T("Your changes are saved now.", "تم حفظ التغييرات الآن.");
     public static string SaveFailed => T("Your changes could not be saved yet; Swivurl keeps trying. Is the settings file open in another program?", "لم تُحفظ التغييرات بعد، وسيواصل Swivurl المحاولة. هل ملف الإعدادات مفتوح في برنامج آخر؟");
-    public static string LinksWaiting(int n) => T(
-        n == 1 ? "1 more link waiting" : $"{n} more links waiting",
+    public static string LinksWaiting(int n) => Counted(n, "more link waiting", "more links waiting",
         Ar(n, "رابط آخر في الانتظار", "رابطان آخران في الانتظار", "روابط أخرى في الانتظار", "رابطًا آخر في الانتظار", "رابط آخر في الانتظار"));
     public static string PrivateWindow => T("Private window", "نافذة خاصة");
     public static string OpenPrivateTooltip => T("Open in a private window (Shift)", "فتح في نافذة خاصة (Shift)");

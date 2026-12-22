@@ -35,9 +35,9 @@ dotnet publish "$root\src\Swivurl.Launcher" -c Release -r $Runtime -o $Output @v
 if ($LASTEXITCODE -ne 0) { throw "Launcher publish failed" }
 Get-ChildItem $Output -Filter *.pdb | Remove-Item
 
-# Windows App SDK ships its own strings in ~90 languages (one folder each). Swivurl speaks English and Arabic,
-# so the rest only cost files to install and scan. WinUI falls back to en-us for any other Windows language.
-$keepLanguages = @("en-us", "ar-SA")
+# Windows App SDK ships its own strings in ~90 languages (one folder each). The ones Swivurl does not speak
+# (UiLanguages.cs) only cost files to install and scan. WinUI falls back to en-us for any other Windows language.
+$keepLanguages = @("en-us", "ar-SA", "de-DE", "es-ES", "es-MX", "fr-FR", "fr-CA", "pt-BR", "pt-PT", "ru-RU", "tr-TR", "zh-CN")
 Get-ChildItem $Output -Directory | Where-Object {
     $_.Name -match '^[a-z]{2,3}(-[A-Za-z]{2,8})+$' -and $keepLanguages -notcontains $_.Name -and
     @(Get-ChildItem $_.FullName -File | Where-Object Extension -ne ".mui").Count -eq 0

@@ -83,7 +83,7 @@ public sealed class AppearanceSettings
     public ThemeMode Theme { get; set; } = ThemeMode.System;
     public BackdropKind Backdrop { get; set; } = BackdropKind.Mica;
 
-    /// <summary>"system", "en" or "ar".</summary>
+    /// <summary>"system" or a code from <see cref="Localization.UiLanguages"/> ("en", "ar", "pt-BR").</summary>
     public string Language { get; set; } = "system";
 }
 

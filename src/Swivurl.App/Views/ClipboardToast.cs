@@ -119,7 +119,7 @@ internal sealed partial class ClipboardToast : Window
         _url = url;
         _source = source;
 
-        _root.FlowDirection = Flow;
+        ApplyTo(_root);
         WindowAppearance.Apply(this, _root, settings.Appearance, () => _settings.Appearance);
 
         // What the browser would really get: the site inside a redirect, without tracking.

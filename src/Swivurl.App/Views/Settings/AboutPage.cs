@@ -123,7 +123,7 @@ internal static class AboutPage
         else
         {
             DateTime? at = host.LastUpdateCheck ?? AppHost.LastUpToDateCheck()?.ToLocalTime();
-            string when = at is not { } t ? "" : t.Date == DateTime.Today ? t.ToString("t", Strings.Culture) : t.ToString("d MMM, t", Strings.Culture);
+            string when = at is { } t ? ShortDate(t, time: true) : "";
             string status = at is not null
                 ? T($"You have the latest version. Last checked {when}.", $"لديك أحدث إصدار. آخر فحص {when}.")
                 : T("Not checked yet.", "لم يتم الفحص بعد.");

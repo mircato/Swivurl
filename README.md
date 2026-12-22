@@ -109,9 +109,10 @@ Nothing is installed without your click.
 <tr>
 <td valign="top">
 
-### 🌍 English and العربية
-The whole interface is available in Arabic with a proper right-to-left layout,
-in light and dark mode, with Mica or Acrylic backdrops.
+### 🌍 Speaks nine languages
+English, العربية, Deutsch, Español, Français, Português (Brasil), Русский, Türkçe and 简体中文.
+It follows the Windows language, or the one you choose. Arabic has a proper right-to-left layout.
+Light and dark mode, with Mica or Acrylic backdrops.
 
 </td>
 <td valign="top">

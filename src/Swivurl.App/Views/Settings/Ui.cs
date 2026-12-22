@@ -8,7 +8,7 @@ namespace Swivurl.App.Preferences;
 
 /// <summary>
 /// Small factory for the settings pages. The pages are built in code so every string comes from
-/// <see cref="Strings"/> (English and Arabic side by side) and nothing depends on reflection-based binding.
+/// <see cref="Strings"/> and nothing depends on reflection-based binding.
 /// </summary>
 internal static class Ui
 {

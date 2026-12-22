@@ -1,4 +1,5 @@
 using Microsoft.UI.Xaml;
+using Swivurl.Core.Localization;
 using Swivurl.Core.Models;
 using static Swivurl.App.Services.Strings;
 
@@ -6,8 +7,6 @@ namespace Swivurl.App.Preferences;
 
 internal static class AppearancePage
 {
-    private static readonly string[] Languages = ["system", "en", "ar"];
-
     public static UIElement Build(SettingsWindow w)
     {
         var a = w.Settings.Appearance;
@@ -30,9 +29,11 @@ internal static class AppearancePage
             })));
 
         page.Children.Add(Ui.Card(T("Language", "اللغة"), null, "",
-            Ui.Combo([T("Use Windows language", "حسب لغة Windows"), "English", "العربية"], Math.Max(0, Array.IndexOf(Languages, a.Language)), i =>
+            // Each language by its own name, so it can be found from any other one.
+            Ui.Combo([T("Use Windows language", "حسب لغة Windows"), .. UiLanguages.All.Select(l => l.NativeName)],
+                Array.FindIndex(UiLanguages.All, l => l.Code == a.Language) + 1, i =>
             {
-                a.Language = Languages[i];
+                a.Language = i == 0 ? "system" : UiLanguages.All[i - 1].Code;
                 w.Save();
                 // Rebuild after the combo box has finished its own selection handling.
                 w.DispatcherQueue.TryEnqueue(() => w.Host.ApplyLanguage());

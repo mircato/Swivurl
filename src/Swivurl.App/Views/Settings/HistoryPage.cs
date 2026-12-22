@@ -153,8 +153,7 @@ internal static class HistoryPage
         grid.ColumnDefinitions.Add(new ColumnDefinition { Width = GridLength.Auto });
 
         var local = entry.Time.ToLocalTime();
-        string when = local.Date == DateTime.Today ? local.ToString("t", Culture) : local.ToString("d MMM", Culture);
-        var time = Ui.Text(when, secondary: true, size: 12);
+        var time = Ui.Text(ShortDate(local.DateTime), secondary: true, size: 12);
         time.VerticalAlignment = VerticalAlignment.Center;
         grid.Children.Add(time);
 

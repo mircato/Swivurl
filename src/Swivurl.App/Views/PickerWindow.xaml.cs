@@ -407,7 +407,7 @@ public sealed partial class PickerWindow : Window
 
     private void ApplyStrings()
     {
-        Root.FlowDirection = Strings.Flow;
+        Strings.ApplyTo(Root);
         PrivateCheck.Content = Strings.PrivateWindow;
         HintText.Text = Strings.Hint;
         ToolTipService.SetToolTip(CopyButton, Strings.CopyLink);

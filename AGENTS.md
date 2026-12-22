@@ -5,7 +5,7 @@ Notes for coding agents (and people) working on Swivurl. Read this first; the RE
 ## What it is
 
 Swivurl is a Windows link router. It is registered as a browser: a clicked link goes to Swivurl,
-rules decide which browser (or app) opens it, and otherwise a small picker asks. English and Arabic UI.
+rules decide which browser (or app) opens it, and otherwise a small picker asks. UI in nine languages.
 Public repo: https://github.com/mircato/Swivurl (MIT).
 
 ## Layout
@@ -64,8 +64,23 @@ P/Invoke string parameter becomes `""`; use a small C# file (`dotnet run --file 
 
 ## Conventions
 
-- Every user-facing string is bilingual: `T("English", "عربي")` (`Strings.cs`, `Strings.Settings.cs`).
-  Messages from Core are data (enums/records such as `RouteStep`, `SkippedItem`); the app words them.
+- Every user-facing string is written in English and Arabic at the call, `T("English", "عربي")` (`Strings.cs`,
+  `Strings.Settings.cs`), and translated into the other languages (de, es, fr, pt-BR, ru, tr, zh-Hans):
+  - App texts: `src/Swivurl.App/Languages/<code>.json`, looked up by the English text; values are `{0}`, `{1}` in
+    the order of the English string. Changing an English text means changing its key in every file.
+  - Launcher and setup message boxes (`NativeDialog.T`): `src/Swivurl.Core/Platform/DialogTexts.cs`.
+  - Numbers with a word: `Counted(n, "link", "links", Ar(...))`, key `"{0} links"`, with forms
+    (`one`, `few`, `many`, `other`) where the language has them. If a whole sentence depends on a number, `T(..., count: n)`.
+  - If the English string has values, the Arabic one must be interpolated too (else the wrong `T` is chosen; a test checks).
+  - `LocalizationTests` reads the source and fails on a missing, stale or mismatched translation. In the app a
+    missing one is shown in English.
+  - A new language: a line in `UiLanguages.All`, its JSON file, its part of `DialogTexts`, `SatelliteResourceLanguages`,
+    and `$keepLanguages` in `build/publish.ps1` (WinUI's own strings).
+  - All texts in one file for reviewers (`artifacts/swivurl-translations-review.md`):
+    `dotnet test --project tests/Swivurl.Core.Tests -- --explicit only --filter-class "*TranslationReview"`.
+  - Dates, times and numbers in the interface: `Strings.Culture`, `Strings.ShortDate`.
+  - Long languages: check the picker's "what changed" line and text-box placeholders, which cut off instead of wrapping.
+- Messages from Core are data (enums/records such as `RouteStep`, `SkippedItem`); the app words them.
   Exception text shown to users goes through `Strings.Reason(ex)`.
 - In Arabic, links, paths and key names stay left to right: `Ui.Ltr(...)` for blocks, `Strings.Ltr(...)`
   (U+200E marks) inside sentences, `LtrArrow` inside left-to-right text.
@@ -100,9 +115,11 @@ P/Invoke string parameter becomes `""`; use a small C# file (`dotnet run --file 
   user's browser list). The strip sits in the bottom corner (bottom-left in Arabic), never takes focus,
   and opens through `AppHost.OpenCopied` (redirects skipped, tracking removed, no rewrites).
 - v2.0.2 carries the fixes from two external audits (Codex and Gemini); v2.0.3 those of a third full audit.
-  383 tests pass on `main`.
+  461 tests pass.
 - Not checked by hand yet in the 2.1.0 work: a real Safe Links link from Outlook, clicking a browser in the
   copied-link strip, a copy from a real browser being skipped, a password manager's copy being ignored.
+- Languages (also for 2.1.0): de, es, fr, pt-BR, ru, tr and zh-Hans were translated by an AI and not yet reviewed by
+  native speakers. The owner sends the review file to other AIs and brings back corrections.
 - Still open from the third audit: links from New Outlook / Teams may come from `msedgewebview2` and show it
   as the source; needs checking on a machine with New Outlook before adding it to `CommandRelays`.
 - Tests that block threads (pipe, launcher) must not run many blocking senders on the thread pool: CI runners

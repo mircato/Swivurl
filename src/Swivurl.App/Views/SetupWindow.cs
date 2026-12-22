@@ -62,7 +62,7 @@ internal sealed partial class SetupWindow : Window
         _root.Children.Add(_titleBar);
         Grid.SetRow(_page, 1);
         _root.Children.Add(_page);
-        _root.FlowDirection = Flow;
+        ApplyTo(_root);
         Content = _root;
 
         WindowFrame.SetRightToLeft(Microsoft.UI.Win32Interop.GetWindowFromWindowId(AppWindow.Id), Strings.IsRightToLeft);

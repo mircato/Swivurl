@@ -9,6 +9,8 @@
     <PackageVersion Include="Microsoft.WindowsAppSDK.DWrite" Version="2.7.2" />
     <PackageVersion Include="Microsoft.WindowsAppSDK.Runtime" Version="2.7.2" />
     <PackageVersion Include="CommunityToolkit.WinUI.Controls.SettingsControls" Version="8.3.261208" />
+    <!-- Tests only: reads the source to list every text that needs a translation. -->
+    <PackageVersion Include="Microsoft.CodeAnalysis.CSharp" Version="5.13.0" />
     <PackageVersion Include="xunit.v3" Version="4.0.4" />
   </ItemGroup>
 </Project>

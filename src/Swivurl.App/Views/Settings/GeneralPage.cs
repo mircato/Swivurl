@@ -88,7 +88,7 @@ internal static class GeneralPage
             Ui.Combo([.. labels], selected, i => { s.FallbackBrowserId = i == 0 ? null : browsers[i - 1].Id; w.Save(); })));
 
         // ---- Weekend ----
-        string WeekendSummary() => string.Join(IsRightToLeft ? "، " : ", ", MondayFirst().Where(d => s.General.WeekendDays?.Contains(d) == true).Select(DayName));
+        string WeekendSummary() => string.Join(T(", ", "، "), MondayFirst().Where(d => s.General.WeekendDays?.Contains(d) == true).Select(DayName));
         var summary = Ui.Text(WeekendSummary(), secondary: true);
         var weekend = Ui.Expander(
             T("Weekend", "عطلة نهاية الأسبوع"),
@@ -243,10 +243,13 @@ internal static class GeneralPage
 
             w.Host.ApplyWholeSettings();
             int linkRules = report.RewriteRulesImported + report.FileRulesImported;
+            string linkRuleCount = Counted(linkRules, "link rule", "link rules", $"{Rules(linkRules, genitive: true)} للروابط");
+            string historyCount = Counted(report.HistoryImported, "history entry", "history entries",
+                Ar(report.HistoryImported, "عنصر واحد", "عنصرين", "عناصر", "عنصرًا", "عنصر"));
             string summary = T(
-                $"Imported {Browsers(report.BrowsersAdded + report.BrowsersMatched)}, {Rules(report.RulesImported)}, {En(linkRules, "link rule", "link rules")} and {En(report.HistoryImported, "history entry", "history entries")}.",
-                $"تم استيراد {Browsers(report.BrowsersAdded + report.BrowsersMatched, genitive: true)} و{Rules(report.RulesImported, genitive: true)} و{Rules(linkRules, genitive: true)} للروابط " +
-                $"و{Ar(report.HistoryImported, "عنصر واحد", "عنصرين", "عناصر", "عنصرًا", "عنصر")} من السجل.");
+                $"Imported {Browsers(report.BrowsersAdded + report.BrowsersMatched)}, {Rules(report.RulesImported)}, {linkRuleCount} and {historyCount}.",
+                $"تم استيراد {Browsers(report.BrowsersAdded + report.BrowsersMatched, genitive: true)} و{Rules(report.RulesImported, genitive: true)} و{linkRuleCount} " +
+                $"و{historyCount} من السجل.");
             if (report.Skipped.Count > 0)
                 summary += " " + T("Not imported: ", "لم يُستورد: ") + string.Join(T("; ", "؛ "), report.Skipped.Select(SkippedText));
             w.Notify(summary);

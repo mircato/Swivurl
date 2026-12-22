@@ -6,13 +6,23 @@ namespace Swivurl.App.Services;
 public static partial class Strings
 {
     /// <summary>"→" reads backwards in a right-to-left line.</summary>
-    public static string Arrow => _arabic ? "←" : "→";
+    public static string Arrow => IsRightToLeft ? "←" : "→";
 
     /// <summary>The arrow for left-to-right text (links, paths), which reads left to right in Arabic too.</summary>
     public const string LtrArrow = "→";
 
     /// <summary>Dates and times in the interface language (not the Windows region).</summary>
-    public static CultureInfo Culture => CultureInfo.GetCultureInfo(_arabic ? "ar-EG" : "en-US");
+    public static CultureInfo Culture => CultureInfo.GetCultureInfo(_language.Culture);
+
+    /// <summary>"14:05" today, else "5 Dec"; with <paramref name="time"/> "5 Dec, 14:05".</summary>
+    public static string ShortDate(DateTime at, bool time = false)
+    {
+        string clock = at.ToString("t", Culture);
+        if (at.Date == DateTime.Today)
+            return clock;
+        string day = at.ToString(_language.DayMonth, Culture);
+        return time ? $"{day}, {clock}" : day;
+    }
 
     public static string DayName(DayOfWeek day) => Culture.DateTimeFormat.GetDayName(day);
 
