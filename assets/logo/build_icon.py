@@ -1,8 +1,9 @@
 """Render the logo SVGs and pack them into Swivurl.ico.
 
-Sizes up to 32 px use the small design (fewer details); larger sizes use the full one.
-Each comes from a generated picture (source-full.*, source-small.*) when there is one,
-otherwise from the hand-drawn bird SVGs (bird/swivurl.svg, bird/swivurl-small.svg).
+Sizes up to 32 px use the small design (swivurl-small.svg: thicker strokes, larger arrowhead);
+larger sizes use the full one (swivurl.svg). The logo has no background of its own.
+tile/ holds the same logo on a cream tile, for places with a coloured background.
+Earlier logos are kept in stripes/ and bird/; nothing is built from them.
 Draws with Pillow, so it understands only what the logo uses: rect, circle, rotated
 ellipse, paths with absolute M/L/H/V/C/Z, stroked paths, and one clipPath per group.
 Shapes are drawn at 1024 px and scaled down, which smooths the edges.
@@ -95,10 +96,14 @@ def _stroke_mask(e, k: float) -> Image.Image:
     m = Image.new("L", (RENDER, RENDER), 0)
     dr = ImageDraw.Draw(m)
     w = _num(e, "stroke-width", 1) * k
+    # Pillow's thick lines leave cracks on curves, so a round pen is moved along the path instead.
+    # That also gives the round caps and joins.
     for sub in _path_points(e.get("d"), k):
-        dr.line(sub, fill=255, width=round(w), joint="curve")
-        for px, py in (sub[0], sub[-1]):
-            dr.ellipse((px - w / 2, py - w / 2, px + w / 2, py + w / 2), fill=255)
+        for (x0, y0), (x1, y1) in zip(sub, sub[1:]):
+            steps = max(1, math.ceil(math.hypot(x1 - x0, y1 - y0)))
+            for i in range(steps + 1):
+                px, py = x0 + (x1 - x0) * i / steps, y0 + (y1 - y0) * i / steps
+                dr.ellipse((px - w / 2, py - w / 2, px + w / 2, py + w / 2), fill=255)
     return m
 
 
@@ -138,36 +143,6 @@ def render(svg: Path, out: Path) -> Image.Image:
     return img
 
 
-def load_raster(src: Path, out: Path) -> Image.Image:
-    """Cut the rounded square out of a generated picture and give it clean corners.
-
-    The picture sits on white, so the bounding box is taken from pixels that are clearly
-    not white (any channel below 215, which JPEG noise around white never reaches); the
-    soft edge the generator drew is trimmed by the inset, and the corners are cut again
-    with a sharp mask.
-    """
-    im = Image.open(src).convert("RGB")
-    px, (w, h) = im.load(), im.size
-    xs, ys = [], []
-    for y in range(0, h, 2):
-        for x in range(0, w, 2):
-            r, g, b = px[x, y]
-            if min(r, g, b) < 215:
-                xs.append(x); ys.append(y)
-    inset = 3
-    box = (min(xs) + inset, min(ys) + inset, max(xs) - inset, max(ys) - inset)
-    img = im.crop(box).resize((RENDER, RENDER), Image.LANCZOS).convert("RGBA")
-    mask = Image.new("L", (RENDER, RENDER), 0)
-    ImageDraw.Draw(mask).rounded_rectangle((0, 0, RENDER - 1, RENDER - 1), radius=round(RENDER * 0.2), fill=255)
-    img.putalpha(mask)
-    img.save(out)
-    return img
-
-
-def first(*names: str) -> Path | None:
-    return next((HERE / n for n in names if (HERE / n).exists()), None)
-
-
 def ico(images: dict[int, Image.Image]) -> bytes:
     sizes = sorted(images)
     blobs = []
@@ -185,11 +160,8 @@ def ico(images: dict[int, Image.Image]) -> bytes:
 
 
 def main() -> None:
-    # A generated picture (source-full.*, source-small.*) wins over the hand-drawn SVG.
-    src = first("source-full.png", "source-full.webp", "source-full.jpg")
-    full = load_raster(src, HERE / "swivurl-1024.png") if src else render(HERE / "bird" / "swivurl.svg", HERE / "swivurl-1024.png")
-    src = first("source-small.png", "source-small.webp", "source-small.jpg")
-    small = load_raster(src, HERE / "swivurl-small-1024.png") if src else render(HERE / "bird" / "swivurl-small.svg", HERE / "swivurl-small-1024.png")
+    full = render(HERE / "swivurl.svg", HERE / "swivurl-1024.png")
+    small = render(HERE / "swivurl-small.svg", HERE / "swivurl-small-1024.png")
     images = {s: small.resize((s, s), Image.LANCZOS) for s in SMALL}
     images |= {s: full.resize((s, s), Image.LANCZOS) for s in LARGE}
     data = ico(images)
@@ -200,11 +172,13 @@ def main() -> None:
     logo = ROOT / "src/Swivurl.App/Assets/Logo.png"
     full.resize((256, 256), Image.LANCZOS).save(logo, optimize=True)
     print(f"wrote {logo}")
-    # Preview strip of every size, for checking by eye.
-    strip = Image.new("RGBA", (sum(SMALL + LARGE) + 10 * 11, 266), (243, 243, 243, 255))
+    # Preview strip of every size on light and dark, for checking by eye.
+    strip = Image.new("RGBA", (sum(SMALL + LARGE) + 10 * 11, 266 * 2), (243, 243, 243, 255))
+    strip.paste((32, 32, 32, 255), (0, 266, strip.width, 266 * 2))
     x = 10
     for s in SMALL + LARGE:
-        strip.alpha_composite(images[s], (x, 266 - s - 5))
+        for bottom in (266, 266 * 2):
+            strip.alpha_composite(images[s], (x, bottom - s - 5))
         x += s + 10
     strip.save(HERE / "preview-sizes.png")
 

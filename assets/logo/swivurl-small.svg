@@ -1,0 +1,8 @@
+<svg xmlns="http://www.w3.org/2000/svg" viewBox="0 0 256 256">
+  <!-- upper hook -->
+  <path d="M 104.8 172.4 C 71.3 172.4 44.2 145.3 44.2 111.7 C 44.2 78.2 71.3 51.1 104.8 51.1 H 186.5" fill="none" stroke="#00A6A6" stroke-width="41.9" stroke-linecap="round" stroke-linejoin="round"/>
+  <!-- arrowhead -->
+  <path d="M 166.6 5.9 C 166.6 1.4 169.9 0.9 173.2 3.3 L 233.9 47.2 C 236.6 49.2 236.6 53 233.9 54.9 L 173.2 98.8 C 169.9 101.3 166.6 100.7 166.6 96.3 Z" fill="#00A6A6"/>
+  <!-- lower hook -->
+  <path d="M 104.8 111.7 C 138.4 111.7 165.5 138.9 165.5 172.4 C 165.5 205.9 138.4 233 104.8 233 C 80.6 233 57.4 227.5 40.9 213.2" fill="none" stroke="#FF5A36" stroke-width="41.9" stroke-linecap="round" stroke-linejoin="round"/>
+</svg>

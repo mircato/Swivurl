@@ -34,6 +34,11 @@ dotnet test --project tests/Swivurl.Core.Tests -- --filter-class "*PatternMatche
 
 `bin/`, `obj/`, `artifacts/`, `TestResults/` are ignored.
 
+Logo: `assets/logo/swivurl.svg` (and `swivurl-small.svg` for 32 px and below; no background). After changing them run
+`python assets/logo/build_icon.py` (icons, `Logo.png`), then `python build/readme_images.py <captures-dir>`
+(or `--no-captures` for only the banner and diagram). `tile/` has the logo on a cream tile, for coloured
+backgrounds; `stripes/` and `bird/` are earlier logos.
+
 ## Running a test copy safely (sandbox)
 
 Never stop or touch the user's installed Swivurl (`%LOCALAPPDATA%\Programs\Swivurl`). Stop only processes you started.

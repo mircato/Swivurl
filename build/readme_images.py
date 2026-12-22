@@ -1,12 +1,12 @@
 """Builds the README pictures in docs/images from app captures.
 
     python build/readme_images.py <captures-dir>
+    python build/readme_images.py --no-captures     # only the banner and the diagram
 
 <captures-dir> holds picker-Dark.png, picker-Light.png, picker-ar.png and settings-Dark/, settings-Light/
 as written by the app's capture mode (SWIVURL_CAPTURE, SWIVURL_CAPTURE_SETTINGS) from a sandbox with
 sample rules and history, so no real data ends up in the pictures.
 """
-import math
 import sys
 from pathlib import Path
 
@@ -76,26 +76,14 @@ def banner(path: Path) -> None:
     img = Image.new("RGB", (W, H), CREAM)
     d = ImageDraw.Draw(img)
 
-    # Faint stripes that part around the logo, in the logo's own Op Art manner.
-    cx, cy, R = 300 * s, H // 2, 190 * s
-    pitch, thick = 34 * s, 14 * s
-    def shift(y0: float, x: float) -> float:
-        g = math.exp(-((x - cx) / (330 * s)) ** 2)
-        dist = y0 - cy
-        k = max(0.0, 1 - abs(dist) / (420 * s))
-        return y0 + math.copysign(R * g * k, dist)
-    xs = list(range(0, W + 8 * s, 8 * s))
-    y0 = cy + pitch / 2 - pitch * 12
-    while y0 < H + pitch * 12:
-        top = [(x, shift(y0, x)) for x in xs]
-        bot = [(x, shift(y0 + thick, x)) for x in reversed(xs)]
-        if not (y0 < cy < y0 + thick):
-            d.polygon(top + bot, fill=CREAM_DARK)
-        y0 += pitch
+    cx, cy = 300 * s, H // 2
+    # The logo's shape again, huge and faint, running off the right edge.
+    big = Image.open(LOGO).convert("RGBA").resize((760 * s, 760 * s), Image.LANCZOS)
+    img.paste(CREAM_DARK, (1110 * s, cy - 400 * s), big.getchannel("A"))
 
     logo = Image.open(LOGO).convert("RGBA").resize((300 * s, 300 * s), Image.LANCZOS)
     img_rgba = img.convert("RGBA")
-    img_rgba.alpha_composite(shadowed(logo, blur=24 * s // 2, offset=10 * s, opacity=70), (cx - 150 * s - 24 * s, cy - 150 * s - 24 * s))
+    img_rgba.alpha_composite(shadowed(logo, blur=24 * s // 2, offset=10 * s, opacity=45), (cx - 150 * s - 24 * s, cy - 150 * s - 24 * s))
     d = ImageDraw.Draw(img_rgba)
 
     tx = 560 * s
@@ -179,13 +167,6 @@ def flow_svg(path: Path) -> None:
     o = []
     o.append(f'<svg xmlns="http://www.w3.org/2000/svg" viewBox="0 0 {W} {H}" width="{W}" height="{H}" {font}>')
     o.append(f'<rect width="{W}" height="{H}" rx="22" fill="#E8D9B5"/>')
-    # faint stripes, like the banner, clipped to the card so none pokes past its rounded corners
-    o.append(f'<clipPath id="card"><rect width="{W}" height="{H}" rx="22"/></clipPath><g clip-path="url(#card)">')
-    for i in range(14):
-        y = 14 + i * 26
-        o.append(f'<path d="M0 {y} C{W*0.3:.0f} {y} {W*0.4:.0f} {y + (12 if y > hy else -12)} {W/2:.0f} {y + (12 if y > hy else -12)} '
-                 f'S{W*0.7:.0f} {y} {W} {y}" stroke="#DDCBA0" stroke-width="9" fill="none"/>')
-    o.append('</g>')
     o.append(f'<text x="40" y="44" font-size="15" font-weight="600" fill="#5a5040" letter-spacing="1">A LINK IS CLICKED IN…</text>')
     o.append(f'<text x="{W-40}" y="44" font-size="15" font-weight="600" fill="#5a5040" letter-spacing="1" text-anchor="end">…AND OPENS IN</text>')
 
@@ -226,9 +207,10 @@ def flow_svg(path: Path) -> None:
                  f'<text x="{hx}" y="{hy+112}" font-size="16" fill="#1E1E1E" text-anchor="middle" font-family="Cascadia Mono, Consolas, monospace">{link}</text>'
                  f'<text x="{hx}" y="{hy+138}" font-size="16" fill="#00807F" font-weight="600" text-anchor="middle">{why}</text></g>')
 
-    # the hub, drawn last so links pass behind it
+    # the hub, drawn last so links pass behind it; the logo has no background, so it gets a plate here
     o.append(f'<rect x="{hx-62}" y="{hy-62}" width="124" height="124" rx="28" fill="#1E1E1E" opacity="0.18" transform="translate(0 6)"/>')
-    o.append(f'<image x="{hx-62}" y="{hy-62}" width="124" height="124" href="data:image/png;base64,{logo}"/>')
+    o.append(f'<rect x="{hx-62}" y="{hy-62}" width="124" height="124" rx="28" fill="#FAF4E4"/>')
+    o.append(f'<image x="{hx-46}" y="{hy-46}" width="92" height="92" href="data:image/png;base64,{logo}"/>')
     o.append(f'<text x="{hx}" y="{hy-78}" font-size="17" font-weight="700" fill="#1E1E1E" text-anchor="middle">Swivurl</text>')
     o.append('</svg>')
     path.write_text("\n".join(o), encoding="utf-8")
@@ -236,8 +218,9 @@ def flow_svg(path: Path) -> None:
 
 
 if __name__ == "__main__":
-    if sys.argv[1:] == ["--flow-only"]:
+    if sys.argv[1:] == ["--no-captures"]:  # only the pictures drawn here: banner and diagram
         OUT.mkdir(parents=True, exist_ok=True)
+        banner(OUT / "banner.png")
         flow_svg(OUT / "flow.svg")
     else:
         main()
