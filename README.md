@@ -23,17 +23,17 @@ and it opens the link in the browser you chose for it: by rule, or with one key 
 
 <br><br>
 
-<picture>
-  <source media="(prefers-color-scheme: dark)" srcset="docs/images/hero-dark.png">
-  <img src="docs/images/hero-light.png" alt="Swivurl's rules page with the browser picker in front of it" width="92%">
-</picture>
+<img src="docs/images/loop.gif" alt="Links fall into Swivurl, and its arrow turns to send each one to Chrome, Edge or Brave" width="92%">
 
 </div>
 
 ## How it works
 
 <p align="center">
-  <img src="docs/images/flow.svg" alt="Links from Slack, Teams and WhatsApp pass through Swivurl and open in Chrome, Edge or Brave" width="92%">
+<picture>
+  <source media="(prefers-color-scheme: dark)" srcset="docs/images/hero-dark.png">
+  <img src="docs/images/hero-light.png" alt="Swivurl's rules page with the browser picker in front of it" width="92%">
+</picture>
 </p>
 
 1. **Make Swivurl your default browser** (Windows asks you to confirm it once).
@@ -51,6 +51,8 @@ A link is never lost: if anything goes wrong, it opens in your fallback browser.
 <td width="50%" valign="top">
 
 ### 🎯 Rules that read like sentences
+<img src="docs/images/rules.gif" alt="A link from Slack is checked against two rules and opens in Edge; a GitHub link opens in Chrome" width="100%">
+
 *github.com → Chrome. \*.atlassian.net from Slack or Teams, on workdays → Edge.*
 Match by site (domain, wildcard or regular expression), **which app the link came from**,
 weekdays or weekends, and time of day. Rules are checked top to bottom, and a built-in
@@ -59,11 +61,15 @@ weekdays or weekends, and time of day. Rules are checked top to bottom, and a bu
 </td>
 <td width="50%" valign="top">
 
-### ⚡ A picker you drive with the keyboard
-Opens instantly on the screen you clicked on, lists your browsers **and their profiles**
-(Chrome, Edge, Brave, Vivaldi, Firefox…), with <kbd>1</kbd>–<kbd>9</kbd>,
-<kbd>Shift</kbd> for private and <kbd>Esc</kbd> to cancel. A line under the link says what Swivurl
-changed in it. Copy the link without opening it.
+### 🧹 Cleaner links
+<img src="docs/images/clean-links.gif" alt="The redirect and the tracking parameters are struck out of a long link, and the short real link is left" width="100%">
+
+Removes tracking parameters (`utm_*`, `fbclid`, `gclid` and many more) before the browser
+sees them, and **skips redirect links** from Google, Facebook, YouTube, LinkedIn, Reddit and more
+(read from the link itself, no request). Inside Microsoft Safe Links your rules see the real site,
+while the link still opens through the check. **Rewrite rules** turn one link into another (ready-made: Zoom and Teams meetings straight
+into their desktop apps, `reddit.com` as `old.reddit.com`), and short links
+(bit.ly, t.co…) can be expanded so rules match the real site.
 
 </td>
 </tr>
@@ -71,12 +77,7 @@ changed in it. Copy the link without opening it.
 <td colspan="2" valign="top">
 
 ### 📋 Copied a link? It is one click away
-<p align="center">
-<picture>
-  <source media="(prefers-color-scheme: dark)" srcset="docs/images/copied-dark.png">
-  <img src="docs/images/copied-light.png" alt="A small bar with the copied link and a button for each browser">
-</picture>
-</p>
+<img src="docs/images/copied.gif" alt="A link is copied in a chat, a small bar appears in the corner, and one click opens the link in Chrome" width="100%">
 
 Copy a link in any app and a small bar appears in the corner of the screen, with the browser your rules would pick first.
 It never takes the keyboard, and leaves by itself after a few seconds. Links copied inside a browser do not
@@ -87,13 +88,11 @@ bring it up unless you ask for that, and copies that password managers mark as p
 <tr>
 <td valign="top">
 
-### 🧹 Cleaner links
-Removes tracking parameters (`utm_*`, `fbclid`, `gclid` and many more) before the browser
-sees them, and **skips redirect links** from Google, Facebook, YouTube, LinkedIn, Reddit and more
-(read from the link itself, no request). Inside Microsoft Safe Links your rules see the real site,
-while the link still opens through the check. **Rewrite rules** turn one link into another (ready-made: Zoom and Teams meetings straight
-into their desktop apps, `reddit.com` as `old.reddit.com`), and short links
-(bit.ly, t.co…) can be expanded so rules match the real site.
+### ⚡ A picker you drive with the keyboard
+Opens instantly on the screen you clicked on, lists your browsers **and their profiles**
+(Chrome, Edge, Brave, Vivaldi, Firefox…), with <kbd>1</kbd>–<kbd>9</kbd>,
+<kbd>Shift</kbd> for private and <kbd>Esc</kbd> to cancel. A line under the link says what Swivurl
+changed in it. Copy the link without opening it.
 
 </td>
 <td valign="top">
