@@ -90,6 +90,10 @@ P/Invoke string parameter becomes `""`; use a small C# file (`dotnet run --file 
   (U+200E marks) inside sentences, `LtrArrow` inside left-to-right text.
 - Theme brushes built in code use `Ui.Themed<T>(...)` ({ThemeResource} via XamlReader), not
   `Application.Current.Resources[...]`, so they follow the theme chosen in Swivurl.
+- Notifications come from the tray icon. The name and small logo above them come from `NotificationIdentity`
+  (registered at every start, not in a sandbox; removed on uninstall), given only to the hidden tray window.
+  Windows remembers an identity it showed before it was registered: when testing, use a fresh id each time.
+  Registry writes made from inside the Claude desktop app are not seen by Windows; run such a test from a normal terminal.
 - Settings are saved off the UI thread (`AppHost.SaveSettings`), retried while the file is locked.
 - Comments explain why, in plain words. Tests describe behaviour in their names.
 
@@ -113,9 +117,9 @@ P/Invoke string parameter becomes `""`; use a small C# file (`dotnet run --file 
 
 ## Promo videos
 
-Nine short videos, only on the owner's PC: `artifacts/promo/` is ignored by git, so a fresh clone has neither the
-videos nor their source. Do not clean `artifacts/` without asking. The owner saw 1 to 3 and liked them; 4 to 9 were
-sent on 2026-12-22 and have had no comment yet.
+Nine short videos and three clips for the README. Only the README's GIFs are in git: `artifacts/promo/` is ignored, so
+the videos and all the source are on the owner's PC and nowhere else. Do not clean `artifacts/` without asking. The owner saw 1 to 3 and liked them; 4 to 9 were
+sent on 2026-12-22 and again on 2026-12-23, and have had no comment yet except that the music was too loud.
 
 | File | Composition | What it is |
 | --- | --- | --- |
@@ -123,15 +127,20 @@ sent on 2026-12-22 and have had no comment yet.
 | `3-wrong-browser-ar.mp4` | `WrongBrowser` | Egyptian Arabic, vertical |
 | `4-journey-ar.mp4` | `Journey` | a link at the airport, Egyptian Arabic, vertical |
 | `5-nine-languages.mp4` | `Languages` | the picker in all nine languages |
-| `6-loop.mp4`, `6-loop.gif` | `Loop` | silent 8-second loop, meant for the top of the README |
+| `6-loop.mp4`, `6-loop.gif` | `Loop` | silent 8-second loop; the GIF is at the top of the README (`docs/images/loop.gif`) |
 | `7-day.mp4` | `Day` | rules by time and day, English |
 | `8-before-after.mp4` | `Versus` | split screen, English; its seconds are the scene's, not a measurement |
 | `9-privacy.mp4` | `Quiet` | what Swivurl sends (nothing about you), English |
 
 - Source: `artifacts/promo/studio` (Remotion 4, React). 60 fps, 120 bpm, so 30 frames are one beat and every timing
   is in beats. `src/common.tsx` has the shared parts; the picker is redrawn from `PickerWindow.xaml`, not recorded.
+- README clips: `src/Clips.tsx` (`Rules`, `Clean`, `Copied`), silent. `bash clips.sh` makes `c-rules.gif`, `c-clean.gif` and
+  `c-copied.gif` in `artifacts/promo/`; copy them to `docs/images/` as `rules.gif`, `clean-links.gif` and `copied.gif`.
+  The link in `Clean` was run through `RedirectUnwrapper` and `UrlCleaner`; check again if it changes.
+- `python artifacts/promo/readme-preview.py` writes the README as one local page close to GitHub's look.
 - Sound: `python music.py <name>` makes `public/<name>.wav` (synthesised, no samples). Levels were measured, but the
-  agent that made it could not hear it.
+  agent that made it could not hear it. `VOLUME` in `music.py` (0.3 since 2026-12-23, at the owner's wish) sets the level
+  of music and effects together. For a change of sound only, put the new wav on the video with ffmpeg and `-c:v copy`.
 - After a change: `npx tsc --noEmit`, `npx remotion bundle --log=error --out-dir build`, then
   `bash sheet.sh <Composition> <beats>` for a contact sheet in `out/`. `bash final.sh` renders and checks 4 to 9.
   Render several at once only from `build/`; from source they break each other's cache.
@@ -140,9 +149,16 @@ sent on 2026-12-22 and have had no comment yet.
 
 ## Current state (2026-12-23, v2.1.0)
 
-- Everything up to v2.1.0 is pushed and released; no app work is under way.
-- Waiting for the owner: whether `6-loop.gif` goes at the top of the README (show it before any push), and what they
-  think of videos 4 to 9. Nothing of the videos has been uploaded anywhere.
+- Everything up to v2.1.0 is pushed and released. Committed on `main` after it, **not pushed** (the owner said not yet):
+  the README with its four GIFs, the notification fix, and these notes.
+- The notification fix is in `CHANGELOG.md` under 2.1.1, which has no date and no version bump yet. It was seen working in a
+  small Native AOT program using the same code, not yet in the whole app. The notification that announces 2.1.1 still
+  shows the old logo, since 2.1.0 or older raises it.
+- Waiting for the owner: the push, when 2.1.1 goes out, and what they think of videos 4 to 9 with the lower sound (9 was
+  quieter than the rest already and may now be too quiet). Nothing of the videos has been uploaded anywhere;
+  the README's GIFs go up with the push.
+- The README's new look was checked in the local preview only, not on GitHub or a phone. It no longer uses
+  `flow.svg`, `copied-light.png` and `copied-dark.png`, which are still in `docs/images`.
 - The owner writes Egyptian Arabic: answer in it, casually, and say plainly what is not done or not checked.
 - Released: v2.0.0 to v2.0.3, and **v2.1.0** (latest). New in it:
   skipping redirect links (`RedirectUnwrapper`; Safe Links keeps its check), the picker's "what changed" line,
@@ -152,7 +168,7 @@ sent on 2026-12-22 and have had no comment yet.
   user's browser list). The strip sits in the bottom corner (bottom-left in Arabic), never takes focus,
   and opens through `AppHost.OpenCopied` (redirects skipped, tracking removed, no rewrites).
 - v2.0.2 carries the fixes from two external audits (Codex and Gemini); v2.0.3 those of a third full audit.
-  467 tests pass.
+  468 tests pass.
 - The owner tried the copied-link strip by hand before 2.1.0 and found it fine. There is no Outlook on that PC, so a
   Safe Links link clicked in Outlook itself has not been seen.
 - Languages (also for 2.1.0): de, es, fr, pt-BR, ru, tr and zh-Hans were translated by an AI. Gemini and ChatGPT
