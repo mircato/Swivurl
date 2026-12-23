@@ -111,8 +111,39 @@ P/Invoke string parameter becomes `""`; use a small C# file (`dotnet run --file 
   digest and size, so assets must be uploaded by that workflow.
 - CI (`ci.yml`) builds, tests and publishes on x64 and arm64 for every push and PR.
 
-## Current state (2026-12-22, v2.1.0)
+## Promo videos
 
+Nine short videos, only on the owner's PC: `artifacts/promo/` is ignored by git, so a fresh clone has neither the
+videos nor their source. Do not clean `artifacts/` without asking. The owner saw 1 to 3 and liked them; 4 to 9 were
+sent on 2026-12-22 and have had no comment yet.
+
+| File | Composition | What it is |
+| --- | --- | --- |
+| `1-swivel.mp4`, `2-press-one.mp4` | `Swivel`, `PressOne` | general promos, English |
+| `3-wrong-browser-ar.mp4` | `WrongBrowser` | Egyptian Arabic, vertical |
+| `4-journey-ar.mp4` | `Journey` | a link at the airport, Egyptian Arabic, vertical |
+| `5-nine-languages.mp4` | `Languages` | the picker in all nine languages |
+| `6-loop.mp4`, `6-loop.gif` | `Loop` | silent 8-second loop, meant for the top of the README |
+| `7-day.mp4` | `Day` | rules by time and day, English |
+| `8-before-after.mp4` | `Versus` | split screen, English; its seconds are the scene's, not a measurement |
+| `9-privacy.mp4` | `Quiet` | what Swivurl sends (nothing about you), English |
+
+- Source: `artifacts/promo/studio` (Remotion 4, React). 60 fps, 120 bpm, so 30 frames are one beat and every timing
+  is in beats. `src/common.tsx` has the shared parts; the picker is redrawn from `PickerWindow.xaml`, not recorded.
+- Sound: `python music.py <name>` makes `public/<name>.wav` (synthesised, no samples). Levels were measured, but the
+  agent that made it could not hear it.
+- After a change: `npx tsc --noEmit`, `npx remotion bundle --log=error --out-dir build`, then
+  `bash sheet.sh <Composition> <beats>` for a contact sheet in `out/`. `bash final.sh` renders and checks 4 to 9.
+  Render several at once only from `build/`; from source they break each other's cache.
+- Claims in the texts were checked against the code (privacy, update check once a day, short links off by default).
+  Check them again if that behaviour changes.
+
+## Current state (2026-12-23, v2.1.0)
+
+- Everything up to v2.1.0 is pushed and released; no app work is under way.
+- Waiting for the owner: whether `6-loop.gif` goes at the top of the README (show it before any push), and what they
+  think of videos 4 to 9. Nothing of the videos has been uploaded anywhere.
+- The owner writes Egyptian Arabic: answer in it, casually, and say plainly what is not done or not checked.
 - Released: v2.0.0 to v2.0.3, and **v2.1.0** (latest). New in it:
   skipping redirect links (`RedirectUnwrapper`; Safe Links keeps its check), the picker's "what changed" line,
   ETag update checks, icons kept on disk, and the copied-link strip (`ClipboardWatcher`, `ClipboardToast`,
