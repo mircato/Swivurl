@@ -37,7 +37,8 @@ internal sealed unsafe class TrayIcon : IDisposable
     /// <summary>Whether the menu is drawn dark: the theme chosen in Swivurl, read when the menu opens.</summary>
     public Func<bool>? IsDark { get; set; }
 
-    public TrayIcon(string iconPath, string tooltip)
+    /// <param name="prepare">Called with the hidden window before its icon is added.</param>
+    public TrayIcon(string iconPath, string tooltip, Action<nint>? prepare = null)
     {
         _tooltip = tooltip;
         _dispatcher = Microsoft.UI.Dispatching.DispatcherQueue.GetForCurrentThread()
@@ -70,6 +71,7 @@ internal sealed unsafe class TrayIcon : IDisposable
         _largeIcon = LoadImageW(0, iconPath, 1 /* IMAGE_ICON */, GetSystemMetrics(11), GetSystemMetrics(12), 0x10 /* LR_LOADFROMFILE */);
         _taskbarCreated = RegisterWindowMessageW("TaskbarCreated");
         s_current = this;
+        prepare?.Invoke(_hwnd);
         Add();
     }
 

@@ -202,7 +202,7 @@ public sealed class Installer(string installDir, string startMenuDir, RegistryKe
         key.SetValue("InstallDate", DateTime.Now.ToString("yyyyMMdd"));
     }
 
-    /// <summary>Removes the shortcut and the uninstall entry. Program files are removed by <see cref="ScheduleFolderRemoval"/>.</summary>
+    /// <summary>Removes the shortcut, the uninstall entry and the name and logo for notifications. Program files are removed by <see cref="ScheduleFolderRemoval"/>.</summary>
     public void RemoveEntries()
     {
         foreach (var shortcut in new[] { ShortcutPath, DesktopShortcutPath })
@@ -211,6 +211,7 @@ public sealed class Installer(string installDir, string startMenuDir, RegistryKe
             catch (IOException ex) { Log.Warn($"Could not remove the shortcut {shortcut}: {ex.Message}"); }
         }
         registryRoot.DeleteSubKeyTree(UninstallKeyPath, throwOnMissingSubKey: false);
+        NotificationIdentity.Unregister(registryRoot);
     }
 
     /// <summary>

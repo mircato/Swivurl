@@ -102,6 +102,22 @@ public sealed class InstallerTests : IDisposable
     }
 
     [Fact]
+    public void Notifications_carry_the_name_and_logo_until_uninstall()
+    {
+        NotificationIdentity.Register(_registry, @"C:\old\Logo.png");
+        NotificationIdentity.Register(_registry, @"C:\new\Logo.png"); // the next start, after an update
+        using (var key = _registry.OpenSubKey(NotificationIdentity.KeyPath)!)
+        {
+            Assert.Equal("Swivurl", key.GetValue("DisplayName"));
+            Assert.Equal(@"C:\new\Logo.png", key.GetValue("IconUri"));
+        }
+
+        NewInstaller().RemoveEntries();
+        Assert.Null(_registry.OpenSubKey(NotificationIdentity.KeyPath));
+        NewInstaller().RemoveEntries(); // nothing left to remove is fine
+    }
+
+    [Fact]
     public void Installing_from_a_folder_copies_everything_and_reports_progress_to_the_end()
     {
         string source = Path.Combine(_root, "unpacked");

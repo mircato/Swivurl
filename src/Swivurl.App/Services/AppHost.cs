@@ -638,11 +638,27 @@ public sealed class AppHost(DispatcherQueue dispatcher)
             dispatcher.TryEnqueue(() => action());
     }
 
+    /// <summary>Swivurl's own name and logo above its notifications. A nicety: without it they still appear.</summary>
+    private static void SetNotificationIdentity(nint trayWindow)
+    {
+        if (AppPaths.IsRedirected)
+            return; // a test copy leaves the real registry alone
+        try
+        {
+            NotificationIdentity.Register(Microsoft.Win32.Registry.CurrentUser, Path.Combine(AppContext.BaseDirectory, "Assets", "Logo.png"));
+            NotificationIdentity.ApplyTo(trayWindow);
+        }
+        catch (Exception ex) // whatever it is, it must not cost the user the tray icon
+        {
+            Log.Warn($"Notifications keep the name and logo Windows gives them: {ex.Message}");
+        }
+    }
+
     private void CreateTray()
     {
         try
         {
-            _tray = new TrayIcon(Path.Combine(AppContext.BaseDirectory, "Assets", "Swivurl.ico"), "Swivurl");
+            _tray = new TrayIcon(Path.Combine(AppContext.BaseDirectory, "Assets", "Swivurl.ico"), "Swivurl", SetNotificationIdentity);
             _tray.OpenRequested += () => Handle(new LaunchRequest());
             _tray.SettingsRequested += () => OpenSettings();
             _tray.ExitRequested += Exit;

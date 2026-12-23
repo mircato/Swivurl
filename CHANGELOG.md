@@ -3,6 +3,13 @@
 What changed in each version of Swivurl. The newest is on top; the text of a version is also what its
 [release page](https://github.com/mircato/Swivurl/releases) shows.
 
+## 2.1.1
+
+### Fixed
+
+- Swivurl's notifications carry its name and its current logo at the top. Windows wrote "Swivurl.App" there and kept
+  the logo from the first notification it had ever shown.
+
 ## 2.1.0 (2026-12-22)
 
 ### New
