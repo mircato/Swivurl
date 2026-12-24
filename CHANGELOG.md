@@ -3,7 +3,7 @@
 What changed in each version of Swivurl. The newest is on top; the text of a version is also what its
 [release page](https://github.com/mircato/Swivurl/releases) shows.
 
-## 2.1.1
+## 2.1.1 (2026-12-24)
 
 ### Fixed
 

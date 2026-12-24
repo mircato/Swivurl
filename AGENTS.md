@@ -147,21 +147,19 @@ sent on 2026-12-22 and again on 2026-12-23, and have had no comment yet except t
 - Claims in the texts were checked against the code (privacy, update check once a day, short links off by default).
   Check them again if that behaviour changes.
 
-## Current state (2026-12-24, v2.1.0)
+## Current state (2026-12-24, v2.1.1)
 
-- Everything up to v2.1.0 is released. Pushed to `main` after it on 2026-12-24, **not released**:
-  the README with its four GIFs, the notification fix, and these notes.
-- The notification fix is in `CHANGELOG.md` under 2.1.1, which has no date and no version bump yet. It was seen working in a
-  small Native AOT program using the same code, not yet in the whole app. The notification that announces 2.1.1 still
-  shows the old logo, since 2.1.0 or older raises it.
-- Waiting for the owner: when 2.1.1 goes out, and what they think of videos 4 to 9 with the lower sound (9 was
+- Everything is pushed, and **v2.1.1** (2026-12-24, latest) carries the notification fix. Before it, on the same day, the whole
+  app (Native AOT, a test copy with its own identity, a local update feed) showed "Swivurl" and the new logo above a
+  notification. The one that announced 2.1.1 still showed the old logo, since 2.1.0 or older raised it.
+- Waiting for the owner: what they think of videos 4 to 9 with the lower sound (9 was
   quieter than the rest already and may now be too quiet). Nothing of the videos has been uploaded anywhere;
   the README's GIFs are on GitHub.
 - The README's new look was checked on GitHub, also at phone width (not on a real phone). Where Windows' animation effects
   are off, GitHub shows the GIFs stopped, with a play button. It no longer uses
   `flow.svg`, `copied-light.png` and `copied-dark.png`, which are still in `docs/images`.
 - The owner writes Egyptian Arabic: answer in it, casually, and say plainly what is not done or not checked.
-- Released: v2.0.0 to v2.0.3, and **v2.1.0** (latest). New in it:
+- Released before it: v2.0.0 to v2.0.3, and v2.1.0. New in 2.1.0:
   skipping redirect links (`RedirectUnwrapper`; Safe Links keeps its check), the picker's "what changed" line,
   ETag update checks, icons kept on disk, and the copied-link strip (`ClipboardWatcher`, `ClipboardToast`,
   `CopiedLink`; on by default, setting `OfferCopiedLinks`; copies made inside a browser only with
